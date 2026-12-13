@@ -525,6 +525,8 @@ label.fbtn{cursor:pointer;}
 .login-overlay-box{max-width:320px;}
 .lo-title{font-size:20px;font-weight:700;letter-spacing:-.02em;color:var(--text);}
 .lo-desc{font-size:13px;color:var(--text2);margin-top:8px;line-height:1.6;}
+.lo-hint{font-size:11px;color:var(--text3);margin-top:14px;line-height:1.6;}
+.lo-cancel{margin-top:10px;font-size:12px;}
 .lo-spinner{width:34px;height:34px;border-radius:50%;border:3px solid var(--border2);
   border-top-color:var(--accent);animation:lo-spin .8s linear infinite;margin:0 auto 18px;}
 @keyframes lo-spin{to{transform:rotate(360deg);}}

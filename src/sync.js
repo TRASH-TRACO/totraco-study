@@ -444,13 +444,45 @@ function subscribe(){
 
 // ── 로그인 / 로그아웃 ───────────────────────
 // 로그인 진행 중 화면 표시/해제. 로그인하는 동안 실제 앱 대신 "로그인 중" 오버레이를 덮는다.
+let popupWatchdog = null;
 function beginLoginProgress(){
-  try{ sessionStorage.setItem('pendingLogin','1'); }catch(_){}
+  try{ sessionStorage.setItem('pendingLogin', String(Date.now())); }catch(_){}
   document.documentElement.classList.add('logging-in');
 }
 function cancelLoginProgress(){
+  clearTimeout(popupWatchdog); popupWatchdog = null;
   try{ sessionStorage.removeItem('pendingLogin'); }catch(_){}
   document.documentElement.classList.remove('logging-in');
+}
+// 사용자가 "로그인 중" 화면에서 직접 빠져나올 수 있는 탈출구.
+// 팝업이 결과를 못 돌려주고 닫히면 이 화면에 영영 갇히기 때문에 반드시 필요하다.
+window.cancelLogin = function(){
+  cancelLoginProgress();
+  setChip('로그인', '');
+  showToast('로그인을 취소했어요');
+};
+
+// 팝업 로그인이 깨지기 쉬운 환경 — 모바일 브라우저와 인앱 브라우저(카카오톡·인스타 등).
+// 이런 곳에서는 팝업이 새 탭으로 열렸다가 결과를 원래 탭에 돌려주지 못하고 그냥 닫힌다.
+// 처음부터 리디렉션(페이지 이동) 방식으로 가는 게 확실하다.
+function preferRedirect(){
+  const ua = navigator.userAgent || '';
+  if(/KAKAOTALK|Instagram|FBAN|FBAV|FB_IAB|Line\/|NAVER|DaumApps|everytimeApp|; wv\)/i.test(ua)) return true;
+  if(/Android|iPhone|iPad|iPod/i.test(ua)) return true;
+  // 팝업을 열 수 없는 환경(임베드 등)
+  try{ if(window.top !== window.self) return true; }catch(_){ return true; }
+  return false;
+}
+async function loginByRedirect(provider){
+  try{
+    await signInWithRedirect(auth, provider);
+  }catch(e){
+    cancelLoginProgress();
+    setChip('로그인', '');
+    console.warn('[sync] 리디렉션 로그인 실패:', e.code || e.message);
+    alert('로그인 창으로 이동하지 못했습니다.\n\n' + (e.code || e.message || '') +
+          '\n잠시 뒤 다시 시도해 주세요.');
+  }
 }
 // 새 로그인이 끝나면 화면을 한 번 새로고침해 깨끗한 상태로 보여준다.
 function finishLoginReload(){
@@ -466,13 +498,41 @@ async function login(){
   setChip('로그인 중', 'busy');
   beginLoginProgress();
   const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+
+  // 모바일·인앱 브라우저는 팝업이 결과를 못 돌려주는 일이 잦아 처음부터 페이지 이동 방식으로
+  if(preferRedirect()){ await loginByRedirect(provider); return; }
+
+  // 팝업 감시 — 팝업이 조용히 닫혀 promise가 영영 안 끝나는 경우가 있다.
+  // 그때 "로그인 중" 화면에 갇히지 않게, 일정 시간 뒤 사용자에게 길을 터준다.
+  clearTimeout(popupWatchdog);
+  popupWatchdog = setTimeout(() => {
+    if(uid) return;                       // 이미 로그인됐으면 할 일 없음
+    cancelLoginProgress();
+    setChip('로그인', '');
+    if(confirm('로그인이 완료되지 않았어요.\n(구글 창이 그냥 닫혔을 수 있어요)\n\n' +
+               '이 페이지에서 바로 이동하는 방식으로 다시 시도할까요?')){
+      beginLoginProgress();
+      loginByRedirect(new GoogleAuthProvider());
+    }
+  }, 60000);
+
   try{
     await signInWithPopup(auth, provider);
+    clearTimeout(popupWatchdog); popupWatchdog = null;
   }catch(e){
+    clearTimeout(popupWatchdog); popupWatchdog = null;
     // 모바일에서 팝업이 막히는 경우가 많아 리디렉션으로 대체 (진행 화면 유지)
-    if(['auth/popup-blocked','auth/popup-closed-by-user','auth/cancelled-popup-request',
-        'auth/operation-not-supported-in-this-environment'].includes(e.code)){
-      try{ await signInWithRedirect(auth, provider); return; }catch(_){}
+    if(['auth/popup-blocked','auth/cancelled-popup-request',
+        'auth/operation-not-supported-in-this-environment','auth/internal-error'].includes(e.code)){
+      await loginByRedirect(provider); return;
+    }
+    // 사용자가 직접 창을 닫은 경우엔 조용히 앱으로 돌아간다(리디렉션으로 끌고 가지 않는다)
+    if(e.code === 'auth/popup-closed-by-user'){
+      cancelLoginProgress();
+      setChip('로그인', '');
+      showToast('로그인 창이 닫혔어요 — 다시 시도해 주세요');
+      return;
     }
     // 실패/취소 → 진행 화면 해제하고 앱으로 복귀
     cancelLoginProgress();
@@ -542,7 +602,13 @@ window.CloudSync = {
   isLoggedIn(){ return !!uid; }
 };
 
-getRedirectResult(auth).catch(() => {});
+// 리디렉션으로 돌아온 경우의 결과 처리 — 실패하면 '로그인 중' 화면을 걷고 알려준다.
+getRedirectResult(auth).catch(e => {
+  console.warn('[sync] 리디렉션 결과 실패:', e.code || e.message);
+  cancelLoginProgress();
+  setChip('로그인', '');
+  showToast('로그인이 완료되지 않았어요 — 다시 시도해 주세요');
+});
 
 onAuthStateChanged(auth, async user => {
   // 앱의 최초 로드(init)가 끝난 뒤에 조정해야 buildBlob()이 올바른 상태를 봅니다

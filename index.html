@@ -6,7 +6,10 @@
 <title>학습 일지</title>
 <script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.setAttribute('data-theme',t);
 if(localStorage.getItem('entryMode'))document.documentElement.classList.add('entered');
-if(sessionStorage.getItem('pendingLogin'))document.documentElement.classList.add('logging-in');
+var pl=sessionStorage.getItem('pendingLogin');
+// 5분이 지난 로그인 시도는 실패로 보고 무시한다 — '로그인 중' 화면에 갇히지 않게
+if(pl){ if(!/^\d{10,}$/.test(pl)||Date.now()-Number(pl)<300000)document.documentElement.classList.add('logging-in');
+        else sessionStorage.removeItem('pendingLogin'); }
 // 새로고침 깜빡임 방지 — 첫 페인트부터 앱 본문을 숨겼다가 init이 끝나면 드러낸다.
 // (init이 실패/지연돼도 화면이 영영 안 뜨지 않도록 안전 타임아웃으로 강제 해제)
 document.documentElement.classList.add('booting');
@@ -36,6 +39,8 @@ setTimeout(function(){document.documentElement.classList.remove('booting');},200
     <div class="lo-spinner" aria-hidden="true"></div>
     <div class="lo-title">로그인 중…</div>
     <p class="lo-desc">Google 계정으로 로그인하고 있어요.<br>잠시만 기다려 주세요.</p>
+    <p class="lo-hint">구글 창이 그냥 닫혔거나 이 화면이 계속 보이면 아래로 빠져나올 수 있어요.</p>
+    <button class="rbtn sec lo-cancel" onclick="cancelLogin()">취소하고 앱으로 돌아가기</button>
   </div>
 </div>
 
