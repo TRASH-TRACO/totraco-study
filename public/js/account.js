@@ -46,7 +46,7 @@ window.openLogoutModal=openLogoutModal;
 window.closeLogoutModal=closeLogoutModal;
 
 async function doLogout(){
-  if(!confirm('로그아웃할까요?\n이 기기에 저장된 데이터는 지워지고, 다시 로그인하면 클라우드에서 불러옵니다.'))return;
+  if(!confirm('로그아웃할까요?'))return;
   // 1) 안 올라간 변경이 있으면 먼저 올린다
   showToast('동기화 확인 중…');
   try{ await window.CloudSync?.syncNow?.(); }catch(_){}
