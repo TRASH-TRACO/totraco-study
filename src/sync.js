@@ -496,20 +496,35 @@ window.cancelLogin = function(){
   showToast('로그인을 취소했어요');
 };
 
-// 팝업 로그인이 깨지기 쉬운 환경 — 모바일 브라우저와 인앱 브라우저(카카오톡·인스타 등).
-// 이런 곳에서는 팝업이 새 탭으로 열렸다가 결과를 원래 탭에 돌려주지 못하고 그냥 닫힌다.
-// 처음부터 리디렉션(페이지 이동) 방식으로 가는 게 확실하다.
-function preferRedirect(){
+// 리디렉션(signInWithRedirect)은 저장소를 분리하는 브라우저(iOS 사파리 등)에서
+// 'auth/missing-initial-state'로 죽는다 — 구글 로그인 뒤 돌아오면 흰 화면에
+// "Unable to process request due to missing initial state" 만 남고 앱으로 못 돌아온다.
+// 그래서 기본은 팝업이고, 팝업 자체가 불가능한 환경(인앱 브라우저·임베드)에서만 리디렉션을 쓴다.
+function inAppBrowser(){
   const ua = navigator.userAgent || '';
-  if(/KAKAOTALK|Instagram|FBAN|FBAV|FB_IAB|Line\/|NAVER|DaumApps|everytimeApp|; wv\)/i.test(ua)) return true;
-  if(/Android|iPhone|iPad|iPod/i.test(ua)) return true;
-  // 팝업을 열 수 없는 환경(임베드 등)
+  return /KAKAOTALK|Instagram|FBAN|FBAV|FB_IAB|Line\/|NAVER|DaumApps|everytimeApp|; wv\)/i.test(ua);
+}
+function preferRedirect(){
+  if(redirectBroken()) return false;        // 이 브라우저에서 리디렉션이 깨진 걸 이미 봤다
+  if(inAppBrowser()) return true;           // 인앱 브라우저는 팝업이 막히는 경우가 많다
   try{ if(window.top !== window.self) return true; }catch(_){ return true; }
   return false;
+}
+// 리디렉션이 실패한 브라우저는 기억해 두고 다시는 그 길로 보내지 않는다.
+const REDIRECT_BROKEN_KEY = 'authRedirectBroken';
+const REDIRECT_TRY_KEY = 'authRedirectTry';
+function redirectBroken(){
+  try{ return localStorage.getItem(REDIRECT_BROKEN_KEY) === '1'; }catch(_){ return false; }
+}
+function markRedirectBroken(){
+  try{ localStorage.setItem(REDIRECT_BROKEN_KEY, '1'); }catch(_){}
 }
 async function loginByRedirect(provider){
   try{
     beginLoginProgress('redirect');
+    // 리디렉션은 실패해도 우리 앱으로 안 돌아올 수 있다(구글 핸들러 페이지에 흰 화면으로 멈춤).
+    // 그래서 '떠났다'는 표시를 미리 남겨 두고, 다음에 앱이 열릴 때 성패를 판정한다.
+    try{ localStorage.setItem(REDIRECT_TRY_KEY, String(Date.now())); }catch(_){}
     await signInWithRedirect(auth, provider);
   }catch(e){
     cancelLoginProgress();
@@ -554,6 +569,10 @@ async function login(){
     cancelLoginProgress();
     setChip('로그인', '');
     window.showEntryGate?.();
+    if(redirectBroken()){
+      showToast('로그인이 완료되지 않았어요 — 다시 시도해 주세요');
+      return;
+    }
     if(confirm('로그인이 완료되지 않았어요.\n(구글 창이 그냥 닫혔을 수 있어요)\n\n' +
                '이 페이지에서 바로 이동하는 방식으로 다시 시도할까요?')){
       loginByRedirect(new GoogleAuthProvider());
@@ -568,7 +587,13 @@ async function login(){
     // 모바일에서 팝업이 막히는 경우가 많아 리디렉션으로 대체 (진행 화면 유지)
     if(['auth/popup-blocked','auth/cancelled-popup-request',
         'auth/operation-not-supported-in-this-environment','auth/internal-error'].includes(e.code)){
-      await loginByRedirect(provider); return;
+      if(!redirectBroken()){ await loginByRedirect(provider); return; }
+      cancelLoginProgress();
+      setChip('로그인', '');
+      window.showEntryGate?.();
+      alert('로그인 팝업이 열리지 않았어요.\n\n브라우저의 팝업 차단을 해제하거나,\n' +
+            '사파리 설정 → 팝업 차단을 끄고 다시 시도해 주세요.');
+      return;
     }
     // 사용자가 직접 창을 닫은 경우엔 조용히 앱으로 돌아간다(리디렉션으로 끌고 가지 않는다)
     if(e.code === 'auth/popup-closed-by-user'){
@@ -657,10 +682,19 @@ window.CloudSync = {
 
 // 리디렉션으로 돌아온 경우의 결과 처리 — 실패하면 '로그인 중' 화면을 걷고 알려준다.
 getRedirectResult(auth).catch(e => {
-  console.warn('[sync] 리디렉션 결과 실패:', e.code || e.message);
+  const code = e.code || '';
+  console.warn('[sync] 리디렉션 결과 실패:', code || e.message);
   cancelLoginProgress();
   setChip('로그인', '');
   window.showEntryGate?.();
+  if(code === 'auth/missing-initial-state' || /missing initial state/i.test(e.message || '')){
+    // 이 브라우저는 리디렉션 방식이 통하지 않는다 → 다음부터는 팝업으로만 간다
+    markRedirectBroken();
+    alert('이 브라우저에서는 페이지 이동 방식 로그인이 막혀 있어요.\n' +
+          '(사파리 등 저장소를 분리하는 브라우저에서 생기는 문제입니다)\n\n' +
+          '다음부터는 팝업 창 방식으로 로그인합니다. 다시 한 번 눌러 주세요.');
+    return;
+  }
   showToast('로그인이 완료되지 않았어요 — 다시 시도해 주세요');
 });
 
@@ -680,10 +714,24 @@ onAuthStateChanged(auth, async user => {
     setUserLabel('');
     setLogoutBtn(false);
     cancelLoginProgress();
+    // 리디렉션으로 떠났는데 로그인 안 된 채 돌아왔다 = 그 경로가 이 브라우저에서 깨졌다.
+    // (사파리 등에서 'missing initial state' 흰 화면을 보고 수동으로 돌아온 경우 포함)
+    let tried = null;
+    try{ tried = localStorage.getItem(REDIRECT_TRY_KEY); }catch(_){}
+    if(tried){
+      try{ localStorage.removeItem(REDIRECT_TRY_KEY); }catch(_){}
+      if(Date.now() - Number(tried) < 30*60*1000){
+        markRedirectBroken();
+        setTimeout(()=>alert('로그인이 완료되지 않았어요.\n\n' +
+          '이 브라우저에서는 페이지 이동 방식이 막혀 있어서(사파리 등),\n' +
+          '다음부터는 팝업 창 방식으로 로그인합니다.\n다시 한 번 로그인을 눌러 주세요.'), 400);
+      }
+    }
     return;
   }
   uid = user.uid;
   currentEmail = user.email || '';
+  try{ localStorage.removeItem(REDIRECT_TRY_KEY); }catch(_){}   // 리디렉션이 제대로 돌아왔다
   window.markEntryCloud?.();     // 로그인 성공 = 진입 방식 선택 완료
   refreshUserLabel();
   setLogoutBtn(true);
