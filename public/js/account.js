@@ -35,29 +35,37 @@ window.saveUserName=saveUserName;
 window.skipUserName=skipUserName;
 
 // ══════════════════════════════════════════
-// 로그아웃 (동기화 중단 · 이 기기 데이터 유지/삭제 선택)
+// 로그아웃 — 이 기기 데이터는 지우는 게 기본
 // ══════════════════════════════════════════
-function openLogoutModal(){ const m=document.getElementById('logout-modal'); if(m)m.style.display='flex'; }
+// 로그아웃은 "이 기기에서 내 계정을 뗀다"는 뜻이라, 기기에 데이터를 남기지 않는 게 자연스럽다.
+// 클라우드에는 그대로 있어서 다시 로그인하면 돌아온다.
+// 다만 아직 서버에 못 올린 변경이 있으면 그건 진짜로 사라지므로, 그때만 한 번 더 확인한다.
+function openLogoutModal(){ doLogout(); }   // 옛 호출 호환 — 선택 모달은 없앴다
 function closeLogoutModal(){ const m=document.getElementById('logout-modal'); if(m)m.style.display='none'; }
 window.openLogoutModal=openLogoutModal;
 window.closeLogoutModal=closeLogoutModal;
 
-/**
- * wipe=false: 로그아웃만 — 이 기기 데이터는 그대로 둔다(로컬 계속 사용 가능).
- * wipe=true : 로그아웃 + 이 기기 앱 데이터(IndexedDB·localStorage) 전체 삭제 후 새로고침.
- *             클라우드(계정) 데이터는 건드리지 않으므로 다시 로그인하면 되돌아온다.
- */
-async function doLogout(wipe){
-  closeLogoutModal();
-  if(wipe && !confirm('이 기기의 진도·과목·설정을 지우고 로그아웃할까요?\n클라우드에 저장된 데이터는 그대로라 다시 로그인하면 불러옵니다.')) return;
-  // 1) 동기화 중단(로그아웃). 이후 pull/push가 로컬을 덮어쓰지 않게 먼저 끊는다.
+async function doLogout(){
+  if(!confirm('로그아웃할까요?\n이 기기에 저장된 데이터는 지워지고, 다시 로그인하면 클라우드에서 불러옵니다.'))return;
+  // 1) 안 올라간 변경이 있으면 먼저 올린다
+  showToast('동기화 확인 중…');
+  try{ await window.CloudSync?.syncNow?.(); }catch(_){}
+  let synced=true;
+  try{ synced = await (window.CloudSync?.isSynced?.() ?? Promise.resolve(true)); }catch(_){ synced=false; }
+  if(!synced){
+    const go=confirm('⚠️ 아직 서버에 올리지 못한 변경이 있어요(오프라인이거나 동기화가 막힌 상태).\n\n' +
+                     '지금 로그아웃하면 그 변경은 이 기기에서 사라집니다.\n' +
+                     '[취소]를 누르고 백업 파일을 받아두는 걸 권합니다.\n\n그래도 로그아웃할까요?');
+    if(!go)return;
+  }
+  // 2) 동기화 중단
   try{ await window.CloudSync?.signOut?.(); }catch(_){}
-  if(!wipe){ showToast('로그아웃됐어요 — 이 기기 데이터는 그대로예요'); return; }
-  // 2) 이 기기 앱 데이터 전체 삭제 후 깨끗한 상태로 새로고침
+  // 3) 이 기기 데이터 삭제 후 깨끗한 상태로 새로고침
   try{ await idbClear(); }catch(_){}
   try{ localStorage.clear(); }catch(_){}
-  showToast('🗑 이 기기 데이터를 지웠어요');
-  setTimeout(()=>location.reload(), 500);
+  try{ sessionStorage.clear(); }catch(_){}
+  showToast('로그아웃했어요');
+  setTimeout(()=>location.reload(), 400);
 }
 window.doLogout=doLogout;
 

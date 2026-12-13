@@ -305,6 +305,36 @@ function mergeLog(a, b){
 }
 
 // ── 충돌 모달 ───────────────────────────────
+// ── 자동 합치기 ─────────────────────────────
+// 대부분의 '서버와 다름'은 사람이 고를 필요가 없다. 진도·기록은 합집합으로 합쳐지고
+// 과목·문제 데이터는 더 최근 쪽을 쓰면 되기 때문이다. 그래서 손실이 없는 경우엔
+// 묻지 않고 바로 합친다. 묻는 건 정말 잃을 게 있는 경우만:
+//   · 한쪽이 비어 있음 (지워버릴 위험)
+//   · 더 최근 쪽이 문제를 더 적게 갖고 있음 (덮어쓰면 문제가 사라짐)
+function canAutoMerge(local, remote, localTouchedAt){
+  const ls = blobStats(local), rs = blobStats(remote.blob);
+  if(ls.problems === 0 || rs.problems === 0) return false;
+  const remoteNewer = remote.at > (localTouchedAt || 0);
+  const winner = remoteNewer ? rs : ls, loser = remoteNewer ? ls : rs;
+  return winner.problems >= loser.problems;
+}
+async function autoMerge(local, remote, localTouchedAt){
+  const remoteNewer = remote.at > (localTouchedAt || 0);
+  const merged = mergeBlobs(local, remote.blob, remoteNewer);
+  try{ await createVersion('자동 합치기 전 저장'); }catch(_){}   // 되돌릴 지점은 남긴다
+  reconciled = true;
+  suppress++;
+  try{ await applyBlob(merged); } finally { suppress--; }
+  await push();
+  subscribe();
+  showToast('🤝 다른 기기 변경을 합쳤어요 — 체크 ' + countChecked(merged) + '개');
+}
+/** 합칠 수 있으면 합치고, 아니면 사용자에게 묻는다 */
+async function mergeOrAsk(local, remote, localTouchedAt){
+  if(canAutoMerge(local, remote, localTouchedAt)){ await autoMerge(local, remote, localTouchedAt); return; }
+  showConflict(local, remote, localTouchedAt);
+}
+
 function showConflict(local, remote, localTouchedAt){
   // buildBlob()은 S·SUBJECTS·DATA를 참조로 담으므로, 모달이 떠 있는 동안
   // 로컬 상태가 바뀌어도 흔들리지 않도록 스냅샷을 떠 둡니다.
@@ -388,7 +418,7 @@ async function reconcile(){
       subscribe();
       showToast('☁️ 서버에서 불러왔어요');
     }else{
-      showConflict(local, remote, null);
+      await mergeOrAsk(local, remote, null);
     }
     return;
   }
@@ -397,7 +427,7 @@ async function reconcile(){
   const remoteChanged = remote.rev !== meta.syncedRev;
 
   if(localChanged && remoteChanged){
-    showConflict(local, remote, meta.localTouchedAt);
+    await mergeOrAsk(local, remote, meta.localTouchedAt);
     return;
   }
 
@@ -614,7 +644,15 @@ window.CloudSync = {
                at: d.safeAt || 0, device: d.safeDevice || '', problems: d.safeProblems || 0 };
     }catch(e){ return null; }
   },
-  isLoggedIn(){ return !!uid; }
+  isLoggedIn(){ return !!uid; },
+  // 지금 상태가 서버에 올라가 있는가 (로그아웃 전에 확인)
+  async isSynced(){
+    if(!uid) return false;
+    try{
+      const meta = await getMeta();
+      return !!(meta && meta.uid === uid && meta.syncedHash === hashOf(buildBlob()));
+    }catch(_){ return false; }
+  }
 };
 
 // 리디렉션으로 돌아온 경우의 결과 처리 — 실패하면 '로그인 중' 화면을 걷고 알려준다.
