@@ -445,13 +445,16 @@ function subscribe(){
 // ── 로그인 / 로그아웃 ───────────────────────
 // 로그인 진행 중 화면 표시/해제. 로그인하는 동안 실제 앱 대신 "로그인 중" 오버레이를 덮는다.
 let popupWatchdog = null;
-function beginLoginProgress(){
-  try{ sessionStorage.setItem('pendingLogin', String(Date.now())); }catch(_){}
+function beginLoginProgress(mode){
+  try{
+    sessionStorage.setItem('pendingLogin', String(Date.now()));
+    sessionStorage.setItem('pendingLoginMode', mode || 'popup');
+  }catch(_){}
   document.documentElement.classList.add('logging-in');
 }
 function cancelLoginProgress(){
   clearTimeout(popupWatchdog); popupWatchdog = null;
-  try{ sessionStorage.removeItem('pendingLogin'); }catch(_){}
+  try{ sessionStorage.removeItem('pendingLogin'); sessionStorage.removeItem('pendingLoginMode'); }catch(_){}
   document.documentElement.classList.remove('logging-in');
 }
 // 사용자가 "로그인 중" 화면에서 직접 빠져나올 수 있는 탈출구.
@@ -459,6 +462,7 @@ function cancelLoginProgress(){
 window.cancelLogin = function(){
   cancelLoginProgress();
   setChip('로그인', '');
+  window.showEntryGate?.();      // 아직 진입 방식을 못 고른 상태면 선택 화면으로 되돌린다
   showToast('로그인을 취소했어요');
 };
 
@@ -475,21 +479,30 @@ function preferRedirect(){
 }
 async function loginByRedirect(provider){
   try{
+    beginLoginProgress('redirect');
     await signInWithRedirect(auth, provider);
   }catch(e){
     cancelLoginProgress();
     setChip('로그인', '');
+    window.showEntryGate?.();
     console.warn('[sync] 리디렉션 로그인 실패:', e.code || e.message);
     alert('로그인 창으로 이동하지 못했습니다.\n\n' + (e.code || e.message || '') +
           '\n잠시 뒤 다시 시도해 주세요.');
   }
 }
-// 새 로그인이 끝나면 화면을 한 번 새로고침해 깨끗한 상태로 보여준다.
+// 새 로그인이 끝났을 때의 마무리.
+// 팝업으로 로그인했으면 페이지가 그대로라 한 번 새로고침해 깨끗한 상태로 보여준다.
+// 리디렉션이었다면 방금 페이지가 새로 뜬 참이고 동기화 적용이 UI를 다시 그렸으므로,
+// 또 새로고침하면 로딩만 한 번 더 보일 뿐이다 — 오버레이만 걷는다.
 function finishLoginReload(){
-  let pending=false;
-  try{ pending = sessionStorage.getItem('pendingLogin')==='1'; }catch(_){}
+  let pending=null, mode='popup';
+  try{
+    pending = sessionStorage.getItem('pendingLogin');
+    mode = sessionStorage.getItem('pendingLoginMode') || 'popup';
+  }catch(_){}
   if(!pending) return false;
-  try{ sessionStorage.removeItem('pendingLogin'); }catch(_){}
+  if(mode === 'redirect'){ cancelLoginProgress(); return false; }
+  try{ sessionStorage.removeItem('pendingLogin'); sessionStorage.removeItem('pendingLoginMode'); }catch(_){}
   location.reload();
   return true;
 }
@@ -510,9 +523,9 @@ async function login(){
     if(uid) return;                       // 이미 로그인됐으면 할 일 없음
     cancelLoginProgress();
     setChip('로그인', '');
+    window.showEntryGate?.();
     if(confirm('로그인이 완료되지 않았어요.\n(구글 창이 그냥 닫혔을 수 있어요)\n\n' +
                '이 페이지에서 바로 이동하는 방식으로 다시 시도할까요?')){
-      beginLoginProgress();
       loginByRedirect(new GoogleAuthProvider());
     }
   }, 60000);
@@ -531,11 +544,13 @@ async function login(){
     if(e.code === 'auth/popup-closed-by-user'){
       cancelLoginProgress();
       setChip('로그인', '');
+      window.showEntryGate?.();
       showToast('로그인 창이 닫혔어요 — 다시 시도해 주세요');
       return;
     }
     // 실패/취소 → 진행 화면 해제하고 앱으로 복귀
     cancelLoginProgress();
+    window.showEntryGate?.();
     console.warn('[sync] 로그인 실패:', e.code || e.message);
     setChip('로그인', '');
     // 콘솔 설정 누락은 원인이 화면에 안 드러나면 찾기 어려우므로 해결 방법까지 안내합니다
@@ -607,6 +622,7 @@ getRedirectResult(auth).catch(e => {
   console.warn('[sync] 리디렉션 결과 실패:', e.code || e.message);
   cancelLoginProgress();
   setChip('로그인', '');
+  window.showEntryGate?.();
   showToast('로그인이 완료되지 않았어요 — 다시 시도해 주세요');
 });
 
@@ -630,6 +646,7 @@ onAuthStateChanged(auth, async user => {
   }
   uid = user.uid;
   currentEmail = user.email || '';
+  window.markEntryCloud?.();     // 로그인 성공 = 진입 방식 선택 완료
   refreshUserLabel();
   setLogoutBtn(true);
   try{

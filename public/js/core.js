@@ -104,12 +104,34 @@ function applyEntryGate(){
   g.style.display = mode ? 'none' : 'flex';
 }
 function chooseEntry(mode){
-  try{ localStorage.setItem('entryMode',mode); }catch(_){}
   const g=document.getElementById('gate');
+  if(mode==='cloud'){
+    // 로그인에 성공해야 '선택 완료'로 친다. 미리 저장해 버리면 로그인이 취소·실패했을 때
+    // 이 화면이 다시는 안 떠서, 들어갈 길을 잃는다(헤더 로그인 버튼을 찾아야 했다).
+    if(g) g.style.display='none';
+    if(typeof window.onSyncChipClick==='function') window.onSyncChipClick();
+    return;
+  }
+  try{ localStorage.setItem('entryMode',mode); }catch(_){}
+  document.documentElement.classList.add('entered');
   if(g) g.style.display='none';
-  if(mode==='cloud' && typeof window.onSyncChipClick==='function') window.onSyncChipClick();
 }
 window.chooseEntry=chooseEntry;
+/** 로그인을 끝내지 못했을 때 진입 화면으로 되돌린다 (아직 선택을 저장하지 않은 경우만) */
+window.showEntryGate=function(){
+  let chosen=null;
+  try{ chosen=localStorage.getItem('entryMode'); }catch(_){}
+  if(chosen)return;
+  const g=document.getElementById('gate');
+  if(g) g.style.display='';
+};
+/** 로그인에 성공했을 때 진입 선택을 확정한다 */
+window.markEntryCloud=function(){
+  try{ localStorage.setItem('entryMode','cloud'); }catch(_){}
+  document.documentElement.classList.add('entered');
+  const g=document.getElementById('gate');
+  if(g) g.style.display='none';
+};
 
 /** 온보딩 배너 — 실제 데이터 상태로 단계 완료를 판정한다. */
 function refreshOnboarding(){
