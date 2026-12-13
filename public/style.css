@@ -713,6 +713,13 @@ label.fbtn{cursor:pointer;}
   .cal-ch-nm{min-width:0;}
 }
 
+/* ── 백업 상태 ── */
+.bk-status{border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin-bottom:10px;background:var(--bg);}
+.bk-st-t{font-size:11px;font-weight:700;color:var(--text2);margin-bottom:6px;}
+.bk-st-row{font-size:11px;line-height:1.8;color:var(--text3);}
+.bk-st-row.ok{color:var(--cost);}
+.bk-st-row.warn{color:var(--red);}
+
 /* ── 백업 파일 (버전 관리 모달) ── */
 .backup-box{border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin-bottom:16px;background:var(--bg2);}
 .backup-title{font-size:12px;font-weight:700;color:var(--text2);margin-bottom:4px;}

@@ -35,6 +35,7 @@ async function runAssign(mode){
     (ch[c.key]||[]).some(p=>dn(subj.id,ci,colKeyToType(subj.id,c.key),Array.isArray(p)?p[0]:p))));
   if(anyDone && !confirm(`${subj.name}에 이미 완료한 문제가 있어요.\n다시 배정하면 모든 문제의 일차가 새로 짜입니다.\n(완료 체크 자체는 그대로 유지돼요)\n\n계속할까요?`)) return;
 
+  await snapshotBefore('회독 배정');
   // 새 배정은 원래 순서를 새로 정의하므로, 남은 문제 조정용 스냅샷은 초기화
   if(PLAN_SNAPSHOT[subj.id]){ delete PLAN_SNAPSHOT[subj.id]; savePlanSnapshot(); }
 
@@ -487,6 +488,7 @@ async function saveSubjects(){
     if(!r.idbKey)r.idbKey='c'+r.id;
   });
 
+  await snapshotBefore('과목 설정 저장');
   // 삭제된 과목의 데이터와 진도 정리
   const oldIds = SUBJECTS.map(s=>s.id);
   const newIds = subjEditRows.map(r=>r.id);
@@ -1030,6 +1032,7 @@ async function applyReschedule(){
      (retryDoneN?`\n• 이미 푼 다시 풀기 ${retryDoneN}개 → 「완료된 문제」로`:'')+
      (heldN?`\n• 미뤄둔 ${heldN}문제 → 「미뤄둔 문제」에 그대로 (순서 유지)`:'')+`\n(완료 체크는 그대로 유지돼요)`))return;
 
+  await snapshotBefore('남은 문제 조정');
   // 조정 전 원래 배치를 스냅샷(최초 1회) — 초기화 시 원래 순서 복원용
   if(!PLAN_SNAPSHOT[subjId]){
     const snap={};

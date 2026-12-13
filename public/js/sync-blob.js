@@ -10,7 +10,7 @@ function buildBlob(){
 // ── 버전 관리 (로컬 스냅샷) ──────────────────
 // 버전은 이 기기(IndexedDB)에만 저장됩니다. 클라우드 동기화 payload(buildBlob)에는
 // 포함하지 않아 문서 용량·변경 감지에 영향을 주지 않습니다.
-const VERSION_LIMIT = 20;
+const VERSION_LIMIT = 30;
 const VERSIONS_KEY = 'versions';
 const AUTO_LABEL = '되돌리기 전 자동 저장';
 
@@ -27,6 +27,7 @@ async function saveVersions(arr){
 }
 
 // 현재 상태를 버전으로 저장 (buildBlob은 참조를 담으므로 깊은 복사)
+function isAutoVersion(label){ return /자동 저장|자동 합치기/.test(label||''); }
 async function createVersion(label){
   const snapshot = JSON.parse(JSON.stringify(buildBlob()));
   const versions = await loadVersions();
@@ -38,7 +39,13 @@ async function createVersion(label){
     subjects: SUBJECTS.length,
     blob: snapshot
   });
-  while(versions.length > VERSION_LIMIT) versions.pop();  // 오래된 것부터 제거
+  // 정리 — 자동 저장이 쌓여 사람이 남긴 버전이나 오래된 안전점을 밀어내지 않게,
+  // 넘칠 때는 '가장 오래된 자동 저장'부터 버린다. 자동이 없으면 그때 가장 오래된 것.
+  while(versions.length > VERSION_LIMIT){
+    let drop = -1;
+    for(let i=versions.length-1;i>=0;i--){ if(isAutoVersion(versions[i].label)){ drop=i; break; } }
+    versions.splice(drop>=0?drop:versions.length-1, 1);
+  }
   await saveVersions(versions);
   return versions;
 }
@@ -81,6 +88,38 @@ function fmtVersionDate(iso){
   return `${d.getFullYear()}.${p(d.getMonth()+1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** 백업 상태 한눈에 — 어디에 무엇이 남아 있는지, 빠진 게 있는지 */
+async function renderBackupStatus(){
+  const el=document.getElementById('backup-status');
+  if(!el)return;
+  const st=blobCounts(buildBlob());
+  const rows=[];
+  // 1) 이 기기 버전
+  const versions=await loadVersions();
+  rows.push(versions.length
+    ? ['ok', `이 기기 버전 ${versions.length}개 · 최근 ${fmtVersionDate(versions[0].date)}`]
+    : ['warn','이 기기에 저장된 버전이 없어요']);
+  // 2) 파일 백업
+  let at=null; try{ at=await idbGet('last_backup_at'); }catch(_){}
+  const days=at?Math.floor((Date.now()-at)/86400000):null;
+  rows.push(at
+    ? [days>=BACKUP_REMIND_DAYS?'warn':'ok', `파일 백업 ${days===0?'오늘':days+'일 전'}`]
+    : ['warn','파일 백업을 아직 받은 적이 없어요']);
+  // 3) 서버
+  if(window.CloudSync?.isLoggedIn?.()){
+    try{
+      const safe=await window.CloudSync.fetchSafe();
+      rows.push(safe
+        ? ['ok', `서버 안전본 · 문제 ${safe.problems}개 · ${fmtVersionDate(new Date(safe.at).toISOString())}`]
+        : ['warn','서버 안전본이 아직 없어요 (동기화를 한 번 해주세요)']);
+    }catch(_){ rows.push(['warn','서버 상태를 확인하지 못했어요']); }
+  }else{
+    rows.push(['warn','로그인하지 않아 클라우드 백업이 없어요']);
+  }
+  el.innerHTML='<div class="bk-st-t">지금 백업 상태 — 문제 '+st.problems+'개 · 체크 '+st.checked+'개</div>'+
+    rows.map(([k,t])=>`<div class="bk-st-row ${k}">${k==='ok'?'✓':'!'} ${escapeHtml(t)}</div>`).join('');
+}
+
 async function renderVersionList(){
   const con = document.getElementById('version-list');
   if(!con)return;
@@ -108,6 +147,7 @@ async function renderVersionList(){
 
 function openVersionModal(){
   document.getElementById('version-modal').style.display='flex';
+  renderBackupStatus();
   renderVersionList();
 }
 function closeVersionModal(){
@@ -223,6 +263,23 @@ async function importBackupFile(input){
     showToast('✅ 백업을 복원했어요');
   }catch(e){ alert('복원 실패: '+(e.message||e)); }
   input.value='';
+}
+
+/**
+ * 되돌리기 어려운 동작 직전에 버전을 남긴다.
+ * 진도 초기화·과목 저장·문제 등록 저장·재배정처럼 "아차" 하면 끝인 지점마다 부른다.
+ * 저장에 실패해도 원래 동작은 막지 않는다(백업은 보조 장치지 관문이 아니다).
+ */
+async function snapshotBefore(what){
+  try{
+    if(blobCounts(buildBlob()).problems===0)return;   // 남길 게 없으면 건너뛴다
+    const label=what+' 전 자동 저장';
+    // 같은 동작을 연달아 하면 버전이 금방 가득 찬다 — 10분 안의 같은 지점은 한 번만 남긴다
+    const versions=await loadVersions();
+    const last=versions.find(v=>v.label===label);
+    if(last && Date.now()-new Date(last.date).getTime() < 10*60*1000) return;
+    await createVersion(label);
+  }catch(e){ console.warn('[backup] 자동 버전 실패:', e.message); }
 }
 
 // ── 자동 버전 스냅샷 ─────────────────────────
@@ -380,6 +437,7 @@ async function restoreAfterReset(subjIds){
 }
 async function newRound(){
   if(!confirm('모든 문제를 미완료로 초기화할까요?\n(다시 풀기·오답 표시도 함께 초기화됩니다)'))return;
+  await snapshotBefore('다음 회독 시작');
   S={};await saveState();
   await clearAllRetries();   // 재수강·오답 제거 + 밀린 정규 일차 복원
   // 완료 묶음(완료된 문제)을 원래 순서대로 되돌린다
@@ -390,6 +448,7 @@ async function newRound(){
 }
 async function resetAll(){
   if(!confirm('전체 진도를 초기화할까요?'))return;
+  await snapshotBefore('전체 진도 초기화');
   S={};await saveState();
   await clearAllRetries();
   await restoreAfterReset(SUBJECTS.map(s=>s.id));
@@ -402,6 +461,7 @@ async function resetSubj(subj){
   SUBJECTS.forEach(s=>{names[s.id]=s.name;});
   const name=names[subj];
   if(!confirm(name+' 진도를 초기화할까요?'))return;
+  await snapshotBefore(name+' 진도 초기화');
   const prefix=subj+'|';
   Object.keys(S).forEach(k=>{if(k.startsWith(prefix))delete S[k];});
   await saveState();

@@ -103,6 +103,9 @@ function applyEntryGate(){
   try{ mode=localStorage.getItem('entryMode'); }catch(_){}
   g.style.display = mode ? 'none' : 'flex';
 }
+// 'local'(로그인 없이 사용)은 현재 진입 화면에서 잠겨 있다 — index.html의 버튼이 주석 처리됨.
+// 함수는 그대로 두므로, 버튼 주석만 풀면 바로 다시 동작한다.
+// 이미 local로 쓰던 사용자는 영향 없다(entryMode가 저장돼 있어 게이트가 뜨지 않는다).
 function chooseEntry(mode){
   const g=document.getElementById('gate');
   if(mode==='cloud'){

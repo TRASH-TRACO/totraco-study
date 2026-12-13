@@ -690,8 +690,33 @@ function renderEdSubjTabs(){
 }
 function renderEd(){renderEdSubjTabs();buildEdRows();if(curEdMode==='grid')renderEdGrid();else renderPastePanel();document.getElementById('ed-st').textContent='';}
 
+/** 지금 과목에 등록돼 있는 문제 수 */
+function curProblemCount(){
+  const sd=SUBJECTS.find(x=>x.id===curEdSubj);
+  if(!sd)return 0;
+  return (getCurData()||[]).reduce((a,ch)=>a+sd.cols.reduce((b,c)=>b+((ch[c.key]||[]).length),0),0);
+}
 async function saveEd(){
   const st=document.getElementById('ed-st');
+  // 그리드가 비어 있는데 저장하면 그 과목 문제가 통째로 사라진다.
+  // (설정 화면을 데이터가 없는 상태에서 열었다가 저장만 눌러도 그렇게 된다)
+  const before=curProblemCount();
+  if(!edRows.length && before>0){
+    renderEd();   // 실제 데이터로 표를 다시 그린다 (ed-st를 비우므로 안내는 그 뒤에)
+    st.className='ed-st err';
+    st.textContent='❌ 표가 비어 있어 저장하지 않았어요 (지금 '+before+'문제가 등록돼 있습니다)';
+    return;
+  }
+  // 모든 문제를 지우는 저장은 한 번 확인한다
+  if(before>0){
+    let after=0;
+    try{ after=edRowsToData().reduce((a,ch)=>a+Object.keys(ch).reduce((b,k)=>b+(Array.isArray(ch[k])?ch[k].length:0),0),0); }catch(_){ after=before; }
+    if(after===0 && !confirm('등록된 문제 '+before+'개가 모두 지워집니다.\n정말 저장할까요?')){
+      st.className='ed-st';st.textContent='';
+      return;
+    }
+  }
+  await snapshotBefore('문제 등록 저장');
   try{
     const data=edRowsToData();
     DATA[curEdSubj]=data;
@@ -708,6 +733,7 @@ async function saveEd(){
 }
 async function resetEdDef(){
   if(!confirm('기본 데이터로 복원할까요?'))return;
+  await snapshotBefore('기본 데이터 복원');
   DATA[curEdSubj]=JSON.parse(JSON.stringify(DEFAULTS[curEdSubj]||[]));
   syncLegacy();
   await saveAllSubjData();
