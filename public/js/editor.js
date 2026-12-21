@@ -696,6 +696,43 @@ function curProblemCount(){
   if(!sd)return 0;
   return (getCurData()||[]).reduce((a,ch)=>a+sd.cols.reduce((b,c)=>b+((ch[c.key]||[]).length),0),0);
 }
+/**
+ * 새로 등록한 문제에 일차를 매긴다.
+ *
+ * 저장할 때 새 문제는 일차 0으로 들어오는데, 일차 0은 「완료된 문제」 묶음이라
+ * 풀어야 할 문제가 완료 칸에 가 앉아 버린다(학습 탭에서 "반영이 안 된 것"처럼 보인다).
+ * 그래서 지금 계획의 페이스대로 마지막 일차 뒤에 이어 붙인다.
+ * 아직 계획이 하나도 없으면(전부 일차 0) 손대지 않고 '회독 배정'에 맡긴다.
+ * @returns {{n:number, from:number}} 배정한 문제 수와 시작 일차
+ */
+function assignNewProblems(subjId){
+  const sdef=SUBJECTS.find(s=>s.id===subjId), data=DATA[subjId];
+  if(!sdef||!data)return {n:0,from:0};
+  const assigned=[], fresh=[];
+  data.forEach((ch,ci)=>sdef.cols.forEach(c=>{
+    (ch[c.key]||[]).forEach(p=>{
+      if(!Array.isArray(p))return;
+      if(p[1]>=1&&p[1]!==POSTPONE_DAY){ assigned.push(p); return; }
+      // 일차 0인데 완료 표시도 없다 = 아직 어디에도 안 들어간 새 문제
+      if(p[1]===0 && !dn(subjId,ci,colKeyToType(subjId,c.key),p[0])) fresh.push({p,ci,num:p[0]});
+    });
+  }));
+  if(!fresh.length||!assigned.length)return {n:0,from:0};
+  const byDay={};
+  assigned.forEach(p=>{ byDay[p[1]]=(byDay[p[1]]||0)+1; });
+  const days=Object.keys(byDay).map(Number);
+  const lastDay=Math.max(...days);
+  const perDay=Math.max(1,Math.round(assigned.length/days.length));   // 지금 페이스
+  fresh.sort((a,b)=>a.ci-b.ci||a.num-b.num);
+  let d=lastDay, room=Math.max(0,perDay-(byDay[lastDay]||0));         // 마지막 일차가 덜 찼으면 거기부터
+  const from=room>0?lastDay:lastDay+1;
+  fresh.forEach(f=>{
+    if(room<=0){ d++; room=perDay; }
+    f.p[1]=d; room--;
+  });
+  return {n:fresh.length, from};
+}
+
 async function saveEd(){
   const st=document.getElementById('ed-st');
   // 그리드가 비어 있는데 저장하면 그 과목 문제가 통째로 사라진다.
@@ -720,15 +757,24 @@ async function saveEd(){
   try{
     const data=edRowsToData();
     DATA[curEdSubj]=data;
+    // 새 문제를 지금 계획 뒤에 이어 붙인다 — 안 그러면 「완료된 문제」 묶음으로 들어간다
+    const added=assignNewProblems(curEdSubj);
+    // 재수강 스냅샷이 있으면 새 배치 기준으로 다시 잡는다(다음 재배치 때 새 문제가 튀지 않게)
+    if(typeof rebuildRetryBase==='function'&&RETRY_BASE[curEdSubj])rebuildRetryBase(curEdSubj);
     syncLegacy();
     await saveAllSubjData();
     pruneWeights();
     await saveWeights();
-    buildMaps();buildDG();updateProgress();curDay=null;
+    // 학습 탭을 지금 상태로 전부 다시 그린다 — 저장했는데 화면이 안 바뀌면 안 된다
+    buildMaps();buildDG();
+    renderStudyTabs();renderProgressCards();renderFooterBtns();updateProgress();
+    curDay=null;
     const dp=document.getElementById('dpanel');dp.classList.remove('on');dp.innerHTML='';
+    if(curView==='chap')renderChaps();
     st.className='ed-st ok';st.textContent='✓ 저장 완료 ('+data.length+'개 장)';
-    refreshOnboarding();updateEmptyStates();applyEdSection();
-    showToast('저장됐어요');
+    refreshOnboarding();updateEmptyStates();applyEdSection();renderAssignInfo();
+    showToast(added.n?`저장됐어요 — 새 문제 ${added.n}개를 ${added.from}일차부터 이어서 배정했어요`
+                     :'저장됐어요');
   }catch(e){st.className='ed-st err';st.textContent='❌ '+e.message;}
 }
 async function resetEdDef(){

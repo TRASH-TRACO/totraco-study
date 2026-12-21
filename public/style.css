@@ -242,6 +242,7 @@ select option{background:var(--bg);color:var(--text);}
 .chip.si .chip-parts{background:var(--text2);}
 .chip.done .chip-parts{text-decoration:none;}
 /* 일차 타일에 재수강 표시 점 */
+.db.done-bucket.unassigned{color:var(--gib,var(--text2));border-style:dashed;}
 .db.has-retry{position:relative;}
 .db.has-retry::after{content:'';position:absolute;top:4px;right:4px;width:5px;height:5px;border-radius:50%;background:var(--accent);}
 .db.sel.has-retry::after{background:#fff;}

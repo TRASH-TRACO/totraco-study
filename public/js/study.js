@@ -205,8 +205,12 @@ function buildDG(){
   // 완료된 문제 버킷(일차 0) — 남은 문제 조정으로 완료 문제를 몰아둔 경우 맨 앞에 표시
   const bucket=dm[0]||[];
   if(bucket.length||retriesForDay(0).length){
-    const b=document.createElement('button');b.className='db done-bucket';b.id='db0';
-    b.innerHTML=`<span>✓ 완료된 문제</span>`;
+    // 일차 0은 '완료된 문제' 묶음이지만, 아직 일차를 못 받은 새 문제도 여기로 온다.
+    // 미완료가 섞여 있으면 완료라고 부르지 않는다 — 등록만 하고 회독 배정을 안 한 상태다.
+    const undone=bucket.filter(p=>!dn(p.subj,p.ci,p.type,p.num)).length;
+    const b=document.createElement('button');b.className='db done-bucket'+(undone?' unassigned':'');b.id='db0';
+    b.innerHTML=undone?`<span>⌛ 배정 전 ${undone}</span>`:`<span>✓ 완료된 문제</span>`;
+    if(undone)b.title='아직 일차를 받지 못한 문제예요 — 과목 설정의 「회독 배정」을 돌리면 일차별로 나뉩니다';
     b.onclick=()=>selDay(0);g.appendChild(b);
   }
   for(let d=1;d<=max;d++){
@@ -315,7 +319,9 @@ function renderDP(day){
   const allD=totalN>0&&dk===totalN;
   // 헤더
   const hdr=document.createElement('div');hdr.className='dpanel-hdr';
-  const titleEl=document.createElement('div');titleEl.className='dpanel-title';titleEl.textContent=day===0?'완료된 문제':day===POSTPONE_DAY?'미뤄둔 문제':day+'일차';
+  const titleEl=document.createElement('div');titleEl.className='dpanel-title';
+  const bucketUndone=day===0&&ps.some(p=>!dn(p.subj,p.ci,p.type,p.num));
+  titleEl.textContent=day===0?(bucketUndone?'아직 배정 안 된 문제':'완료된 문제'):day===POSTPONE_DAY?'미뤄둔 문제':day+'일차';
   const metaEl=document.createElement('div');metaEl.style.display='flex';metaEl.style.alignItems='center';metaEl.style.gap='10px';
   const subEl=document.createElement('div');subEl.className='dpanel-meta';subEl.id='dp-sub';subEl.textContent=dpMetaText(day);
   const abtn=document.createElement('button');abtn.className='toggle-all-btn '+(allD?'ad':'nd');abtn.textContent=allD?'전체 해제':'전체 완료';abtn.id='all-btn';abtn.onclick=()=>toggleAll(day);
@@ -330,7 +336,9 @@ function renderDP(day){
     metaEl.appendChild(pb);
   }
   metaEl.appendChild(abtn);hdr.appendChild(titleEl);hdr.appendChild(metaEl);dp.appendChild(hdr);
-  const tip=document.createElement('div');tip.className='dpanel-tip';tip.textContent='클릭: 완료 토글';dp.appendChild(tip);
+  const tip=document.createElement('div');tip.className='dpanel-tip';
+  tip.textContent=bucketUndone?'아직 일차를 받지 못한 문제예요 · 과목 설정의 「회독 배정」을 돌리면 일차별로 나뉩니다':'클릭: 완료 토글';
+  dp.appendChild(tip);
   // 내용
   const body=document.createElement('div');body.style.padding='12px 16px';
   const subjs=curSubj==='all'?SUBJECTS.map(s=>s.id):[curSubj];
