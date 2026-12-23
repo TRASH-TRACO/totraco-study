@@ -714,6 +714,40 @@ label.fbtn{cursor:pointer;}
   .cal-ch-nm{min-width:0;}
 }
 
+/* ── 할 일: 우선순위 · 예정일 ── */
+.todo-pri{flex:0 0 18px;width:18px;height:18px;border:none;border-radius:50%;cursor:pointer;padding:0;
+  font-size:11px;font-weight:800;line-height:1;display:flex;align-items:center;justify-content:center;
+  background:var(--bg3);color:var(--text3);transition:all .12s;}
+.todo-pri.hi{background:var(--fin-bg);color:var(--fin);box-shadow:inset 0 0 0 1px var(--fin-border);}
+.todo-pri.lo{color:var(--text3);opacity:.6;}
+.todo-pri.static{cursor:default;}
+.todo-item.pri-hi{border-color:var(--fin-border);}
+.todo-due{border:1px dashed var(--border2);background:transparent;color:var(--text3);cursor:pointer;
+  border-radius:999px;padding:2px 8px;font-size:10px;font-family:var(--font-mono);white-space:nowrap;line-height:1.5;}
+.todo-due:hover{border-color:var(--accent);color:var(--accent);}
+.todo-due.on{border-style:solid;border-color:var(--accent);color:var(--accent);background:var(--accent-bg);}
+.todo-due.over{border-color:var(--red);color:var(--red);background:var(--fin-bg);}
+.todo-date-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;}
+.todo-item{position:relative;}
+
+/* 캘린더 안의 할 일 */
+.cal-todo{font-size:9px;font-weight:700;color:var(--accent);background:var(--accent-bg);
+  border-radius:4px;padding:0 3px;margin-top:2px;white-space:nowrap;}
+.cal-todo.done{color:var(--text3);background:var(--bg3);font-weight:500;}
+.cal-todo-hdr .cal-subj-nm{color:var(--accent);}
+.cal-todos{display:flex;flex-direction:column;gap:4px;padding:2px 0 6px;}
+.cal-todo-item{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text);}
+.cal-todo-item.done .cal-todo-txt{color:var(--text3);text-decoration:line-through;}
+.cal-todo-item .todo-check{flex:0 0 18px;width:18px;height:18px;font-size:10px;}
+.cal-todo-item.done .todo-check{background:var(--done);border-color:var(--done);}
+.cal-todo-txt{flex:1;min-width:0;word-break:break-word;}
+.cal-todo-add{margin-left:auto;border:1px dashed var(--border2);background:transparent;color:var(--text3);
+  border-radius:999px;padding:2px 9px;font-size:10px;font-weight:600;cursor:pointer;font-family:inherit;}
+.cal-todo-add:hover{border-color:var(--accent);color:var(--accent);}
+.cal-todo-input{flex:1;min-width:0;padding:5px 9px;border:1px solid var(--accent);border-radius:var(--r2);
+  background:var(--bg);color:var(--text);font-family:inherit;font-size:12px;outline:none;}
+.cal-todo-hdr{display:flex;align-items:center;gap:8px;}
+
 /* ── 백업 상태 ── */
 .bk-status{border:1px solid var(--border);border-radius:var(--r);padding:10px 12px;margin-bottom:10px;background:var(--bg);}
 .bk-st-t{font-size:11px;font-weight:700;color:var(--text2);margin-bottom:6px;}

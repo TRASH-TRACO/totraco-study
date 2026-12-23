@@ -2,11 +2,22 @@
 // 할 일 (Todo)
 // ══════════════════════════════════════════
 // 공부와 직접 묶이지 않는 잡다한 할 일을 적어두는 탭.
-// TODOS: [{ id, text, done, created, doneAt }] — 추가 순서대로 두되, 완료한 건 아래로 내린다.
+// TODOS: [{ id, text, done, created, doneAt, pri, due }]
+//   pri — 우선순위 2:높음 1:보통(기본) 0:낮음. 미완료는 높은 것부터 위로 온다.
+//   due — 'YYYY-MM-DD' 예정일(선택). 넣으면 학습 캘린더에도 뜬다.
+// 완료한 건 아래로 내린다.
 let TODOS=[];
 let _todoEditId=null;            // 수정 중인 항목
 const TODO_MAX=200;              // 한 줄 길이 제한
+const TODO_PRI={2:{label:'높음',mark:'!',cls:'hi'},1:{label:'보통',mark:'',cls:'mid'},0:{label:'낮음',mark:'↓',cls:'lo'}};
+function todoPri(t){ const n=Number(t&&t.pri); return (n===0||n===2)?n:1; }
 
+/** 예정일 라벨 — 올해면 '12/25', 다른 해면 '26/12/25' */
+function todoDueLabel(ds){
+  if(!ds)return '';
+  const [y,m,d]=ds.split('-');
+  return (String(new Date().getFullYear())===y?'':y.slice(2)+'/')+Number(m)+'/'+Number(d);
+}
 function newTodoId(){ return 't'+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 
 async function saveTodos(){
@@ -27,6 +38,19 @@ function addTodo(text){
   TODOS.push({id:newTodoId(),text:t,done:false,created:todayStr()});
   saveTodos();
   return true;
+}
+/** 우선순위 돌려가며 바꾸기 — 보통 → 높음 → 낮음 → 보통 */
+function cycleTodoPri(id){
+  const it=TODOS.find(x=>x.id===id); if(!it)return;
+  const next={1:2,2:0,0:1}[todoPri(it)];
+  if(next===1)delete it.pri; else it.pri=next;
+  saveTodos();
+}
+/** 예정일 지정/해제 — 넣으면 학습 캘린더에도 표시된다 */
+function setTodoDue(id,date){
+  const it=TODOS.find(x=>x.id===id); if(!it)return;
+  if(date)it.due=date; else delete it.due;
+  saveTodos();
 }
 function updateTodo(id,text){
   const it=TODOS.find(x=>x.id===id); if(!it)return false;
@@ -52,11 +76,33 @@ function clearDoneTodos(){
   TODOS=TODOS.filter(t=>!t.done);saveTodos();renderTodos();
   showToast('🗑 완료한 '+n+'개를 지웠어요');
 }
-/** 미완료 먼저, 그 안에서는 추가한 순서대로 */
+/** 미완료 먼저 — 그 안에서는 우선순위 높은 것 → 예정일 빠른 것 → 추가한 순서 */
 function todoOrder(){
-  const undone=TODOS.filter(t=>!t.done);
-  const done=TODOS.filter(t=>t.done);
+  const idx=new Map(TODOS.map((t,i)=>[t.id,i]));
+  const cmp=(a,b)=>{
+    const pa=todoPri(a),pb=todoPri(b);
+    if(pa!==pb)return pb-pa;                                   // 높은 우선순위 먼저
+    const da=a.due||'',db=b.due||'';
+    if(da!==db)return (da?da:'9999').localeCompare(db?db:'9999');   // 예정일 빠른 것 먼저, 없으면 뒤로
+    return idx.get(a.id)-idx.get(b.id);                        // 그다음은 추가 순서
+  };
+  const undone=TODOS.filter(t=>!t.done).sort(cmp);
+  const done=TODOS.filter(t=>t.done).sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
   return undone.concat(done);
+}
+/** 그 날짜의 할 일 — 예정일이 그날이거나, 그날 완료한 것 (캘린더용) */
+function todosForDate(ds){
+  return TODOS.filter(t=>t.due===ds||(t.done&&t.doneAt===ds));
+}
+/** 날짜별 할 일 개수 인덱스 — 캘린더 달력 칸 표시용 */
+function todoDateIndex(){
+  const by={};
+  TODOS.forEach(t=>{
+    const add=(ds,done)=>{ if(!ds)return; (by[ds]=by[ds]||{total:0,done:0}); by[ds].total++; if(done)by[ds].done++; };
+    if(t.due)add(t.due,t.done);
+    if(t.done&&t.doneAt&&t.doneAt!==t.due)add(t.doneAt,true);
+  });
+  return by;
 }
 
 // ── 화면 ──────────────────────────────────
@@ -106,14 +152,23 @@ function renderTodos(){
 
   body.innerHTML='';
   list.forEach(t=>{
-    const row=document.createElement('div');row.className='todo-item'+(t.done?' done':'');
+    const row=document.createElement('div');
+    row.className='todo-item'+(t.done?' done':'')+(!t.done&&todoPri(t)===2?' pri-hi':'');
 
     // 완료 체크
     const box=document.createElement('button');box.type='button';box.className='todo-check';
     box.title=t.done?'완료 해제':'완료';
     box.textContent=t.done?'✓':'';
-    box.onclick=()=>{ toggleTodo(t.id); renderTodos(); };
+    box.onclick=()=>{ toggleTodo(t.id); renderTodos(); if(curNav==='cal')renderCalendar(); };
     row.appendChild(box);
+
+    // 우선순위 — 눌러서 보통 → 높음 → 낮음 순으로 바꾼다
+    const pri=todoPri(t), pd=TODO_PRI[pri];
+    const pb=document.createElement('button');pb.type='button';pb.className='todo-pri '+pd.cls;
+    pb.textContent=pd.mark||'·';
+    pb.title='우선순위: '+pd.label+' (눌러서 바꾸기)';
+    pb.onclick=()=>{ cycleTodoPri(t.id); renderTodos(); };
+    row.appendChild(pb);
 
     if(_todoEditId===t.id){
       // 수정 모드 — 인풋 + 저장/취소
@@ -135,6 +190,17 @@ function renderTodos(){
       txt.title='눌러서 수정';
       txt.onclick=()=>startEditTodo(t.id);
       row.appendChild(txt);
+      // 예정일 — 넣으면 학습 캘린더에도 뜬다
+      const due=document.createElement('button');due.type='button';
+      due.className='todo-due'+(t.due?' on':'')+(t.due&&!t.done&&t.due<todayStr()?' over':'');
+      due.textContent=t.due?todoDueLabel(t.due):'📅';
+      due.title=t.due?'예정일 '+t.due+' — 눌러서 바꾸기 (길게 눌러 지우기)':'예정일 정하기';
+      const dateInp=document.createElement('input');dateInp.type='date';dateInp.className='todo-date-input';
+      if(t.due)dateInp.value=t.due;
+      dateInp.onchange=()=>{ setTodoDue(t.id,dateInp.value); renderTodos(); if(curNav==='cal')renderCalendar(); };
+      due.onclick=()=>{ try{ dateInp.showPicker(); }catch(_){ dateInp.focus(); dateInp.click(); } };
+      due.oncontextmenu=e=>{ e.preventDefault(); if(t.due){ setTodoDue(t.id,''); renderTodos(); if(curNav==='cal')renderCalendar(); } };
+      row.appendChild(due);row.appendChild(dateInp);
       if(t.done&&t.doneAt){
         const d=document.createElement('span');d.className='todo-date';d.textContent=fmtSolvedDate(t.doneAt);
         row.appendChild(d);

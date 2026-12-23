@@ -31,7 +31,8 @@ function typeDispLabel(subj,type){
 function renderCalendar(){
   calInit();
   const byDate=buildDateIndex();
-  const hasAny=Object.keys(byDate).length>0 || Object.keys(DAYNOTES).length>0;
+  const byTodo=(typeof todoDateIndex==='function')?todoDateIndex():{};   // 날짜별 할 일
+  const hasAny=Object.keys(byDate).length>0 || Object.keys(DAYNOTES).length>0 || Object.keys(byTodo).length>0;
   const emptyEl=document.getElementById('cal-empty'),bodyEl=document.getElementById('cal-body');
   if(emptyEl)emptyEl.style.display=hasAny?'none':'block';
   if(bodyEl)bodyEl.style.display=hasAny?'block':'none';
@@ -49,11 +50,12 @@ function renderCalendar(){
   for(let d=1;d<=daysInMonth;d++){
     const ds=todayStr(new Date(calYear,calMonth,d));
     const items=byDate[ds]||[];
+    const td=byTodo[ds];
     const dow=(startDow+d-1)%7;
     const cell=document.createElement('div');cell.className='cal-cell';cell.dataset.ds=ds;
     if(ds===today)cell.classList.add('today');
     if(ds===calSelDate)cell.classList.add('sel');
-    if(items.length)cell.classList.add('has');
+    if(items.length||td)cell.classList.add('has');
     const dnum=document.createElement('div');dnum.className='cal-dnum'+(dow===0?' sun':dow===6?' sat':'');dnum.textContent=d;cell.appendChild(dnum);
     if((DAYNOTES[ds]||'').trim()){const mk=document.createElement('div');mk.className='cal-note-mark';mk.textContent='✎';mk.title=DAYNOTES[ds];cell.appendChild(mk);}
     if(items.length){
@@ -62,6 +64,15 @@ function renderCalendar(){
       Object.keys(bySubj).slice(0,4).forEach(sid=>{const dot=document.createElement('span');dot.className='cal-dot';dot.style.background=subjColorVar(sid);dots.appendChild(dot);});
       cell.appendChild(dots);
       const cnt=document.createElement('div');cnt.className='cal-cnt';cnt.textContent=items.length;cell.appendChild(cnt);
+    }
+    if(td){
+      // 할 일 표식 — 남은 게 있으면 진한 점, 다 끝냈으면 옅은 체크
+      const left=td.total-td.done;
+      const mk=document.createElement('div');
+      mk.className='cal-todo'+(left?'':' done');
+      mk.textContent=left?('할일 '+left):'할일 ✓';
+      mk.title=left?(left+'개 남음'):'모두 완료';
+      cell.appendChild(mk);
     }
     cell.onclick=()=>selCalDay(ds);
     grid.appendChild(cell);
@@ -84,6 +95,25 @@ function calNoteRowHtml(ds){
   `</div>`;
 }
 
+/** 그날 할 일 목록 — 캘린더 패널용. 체크·수정은 여기서 바로 된다. */
+function calTodoHtml(ds){
+  const list=(typeof todosForDate==='function')?todosForDate(ds):[];
+  const left=list.filter(t=>!t.done).length;
+  let html=`<div class="cal-subj cal-todo-hdr"><span class="cal-subj-nm">할 일</span>`+
+           (list.length?`<span class="cal-subj-cnt">${left?left+' 남음':'완료'}</span>`:'')+
+           `<button type="button" class="cal-todo-add" title="이 날 할 일 추가">＋ 추가</button></div>`+
+           `<div class="cal-todos">`;
+  list.forEach(t=>{
+    const pri=todoPri(t), pd=TODO_PRI[pri];
+    html+=`<div class="cal-todo-item${t.done?' done':''}" data-id="${escapeHtml(t.id)}">`+
+      `<button type="button" class="todo-check" title="${t.done?'완료 해제':'완료'}">${t.done?'✓':''}</button>`+
+      (pri!==1?`<span class="todo-pri ${pd.cls} static">${pd.mark}</span>`:'')+
+      `<span class="cal-todo-txt">${escapeHtml(t.text)}</span>`+
+      (t.done&&t.doneAt===ds&&t.due!==ds?`<span class="todo-date">완료</span>`:'')+
+    `</div>`;
+  });
+  return html+'</div>';
+}
 function renderCalPanel(ds,byDate){
   byDate=byDate||buildDateIndex();
   const items=byDate[ds]||[];
@@ -92,8 +122,11 @@ function renderCalPanel(ds,byDate){
   const dateLabel=`${dObj.getMonth()+1}월 ${dObj.getDate()}일 (${CAL_WD[dObj.getDay()]})`;
   const cntLabel=items.length?`<span class="cal-panel-cnt">${items.length}문제</span>`:'';
   const noteRow=calNoteRowHtml(ds);
+  const todoHtml=calTodoHtml(ds);
   if(!items.length){
-    panel.innerHTML=`<div class="cal-panel-hdr">${dateLabel}</div>${noteRow}<div class="noprob">이 날 푼 문제가 없어요</div>`;
+    panel.innerHTML=`<div class="cal-panel-hdr">${dateLabel}</div>${noteRow}`+
+      `<div class="noprob" style="padding:14px 0">이 날 푼 문제가 없어요</div>`+todoHtml;
+    bindCalTodos(panel,ds);
     const ni=document.getElementById('cal-note-input');if(ni)ni.value=DAYNOTES[ds]||'';
     return;
   }
@@ -122,7 +155,9 @@ function renderCalPanel(ds,byDate){
       html+=`</div></div>`;
     });
   });
+  html+=todoHtml;
   panel.innerHTML=html;
+  bindCalTodos(panel,ds);
   // 칩 클릭 → 푼 날짜 고치기(옮기기·삭제)
   panel.querySelectorAll('.cal-chip-edit').forEach(el=>{
     el.onclick=()=>openSolveDateEditor(el,el.dataset.pid,el.dataset.ds,el.dataset.label,()=>{
@@ -130,6 +165,45 @@ function renderCalPanel(ds,byDate){
     });
   });
   const ni=document.getElementById('cal-note-input');if(ni)ni.value=DAYNOTES[ds]||'';
+}
+
+/** 캘린더 패널의 할 일 체크박스 연결 — 여기서 바로 완료 토글 */
+function bindCalTodos(panel,ds){
+  panel.querySelectorAll('.cal-todo-item .todo-check').forEach(btn=>{
+    btn.onclick=()=>{
+      const id=btn.closest('.cal-todo-item').dataset.id;
+      toggleTodo(id);
+      renderCalendar();
+      if(typeof renderTodos==='function')renderTodos();
+    };
+  });
+  // 이 날 할 일 추가 — 입력줄을 그 자리에 펼친다
+  const addBtn=panel.querySelector('.cal-todo-add');
+  if(addBtn)addBtn.onclick=()=>{
+    const box=panel.querySelector('.cal-todos');
+    if(!box||box.querySelector('.cal-todo-new'))return;
+    const row=document.createElement('div');row.className='cal-todo-item cal-todo-new';
+    const inp=document.createElement('input');inp.className='cal-todo-input';inp.maxLength=TODO_MAX;
+    inp.placeholder='할 일을 적고 Enter';
+    let settled=false;   // Enter로 넣은 뒤 blur가 또 들어와 두 번 추가되는 걸 막는다
+    const commit=()=>{
+      if(settled)return; settled=true;
+      const v=inp.value.trim();
+      if(!v){ row.remove(); return; }
+      addTodo(v);
+      const made=TODOS[TODOS.length-1];
+      if(made)setTodoDue(made.id,ds);     // 이 날짜가 예정일이 된다
+      renderCalendar();
+      if(typeof renderTodos==='function')renderTodos();
+    };
+    inp.onkeydown=e=>{
+      if(e.key==='Enter'){ e.preventDefault(); commit(); }
+      else if(e.key==='Escape'){ e.preventDefault(); settled=true; row.remove(); }
+    };
+    inp.onblur=()=>{ if(settled)return; if(inp.value.trim())commit(); else row.remove(); };
+    row.appendChild(inp);box.appendChild(row);
+    inp.focus();
+  };
 }
 
 // 하루 기록 입력 — 타이핑 중엔 전체 재렌더 없이(포커스 유지) DAYNOTES만 갱신하고 저장한다.
