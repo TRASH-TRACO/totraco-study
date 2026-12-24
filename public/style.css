@@ -721,6 +721,10 @@ label.fbtn{cursor:pointer;}
 .todo-grip:hover{opacity:.9;color:var(--text2);}
 .todo-grip:active{cursor:grabbing;}
 .todo-grip.off{visibility:hidden;cursor:default;}
+/* 끄는 동안에는 글자가 선택되지 않게 (끝나면 바로 풀린다) */
+body.todo-dragging{cursor:grabbing;}
+body.todo-dragging,body.todo-dragging *{user-select:none !important;-webkit-user-select:none !important;
+  -webkit-touch-callout:none;}
 .todo-item.dragging{opacity:.75;box-shadow:0 6px 18px rgba(0,0,0,.14);border-color:var(--accent);
   background:var(--bg);transform:scale(1.01);}
 .todo-due{border:1px dashed var(--border2);background:transparent;color:var(--text3);cursor:pointer;

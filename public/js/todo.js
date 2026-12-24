@@ -153,12 +153,18 @@ function startTodoDrag(e,row){
   if(!body)return;
   _todoDrag={row,body,moved:false,pid:e.pointerId};
   row.classList.add('dragging');
+  // 끄는 동안 글자가 드래그 선택되지 않게 막는다(마우스로 끌면 행 글씨가 잡혀 거슬린다).
+  // 끝나면 바로 풀어 평소처럼 글자를 고를 수 있게 둔다.
+  document.body.classList.add('todo-dragging');
+  try{ const sel=window.getSelection(); if(sel)sel.removeAllRanges(); }catch(_){}
+  document.addEventListener('selectstart',blockSelect);
   // 끌고 있는 행을 DOM에서 옮기면 그 행(과 손잡이)에 걸어둔 포인터 캡처가 풀려
   // 이동·놓기 이벤트를 놓친다. 그래서 document에 걸어 끝까지 받는다.
   document.addEventListener('pointermove',onTodoDragMove);
   document.addEventListener('pointerup',endTodoDrag);
   document.addEventListener('pointercancel',endTodoDrag);
 }
+function blockSelect(e){ e.preventDefault(); }
 function onTodoDragMove(e){
   const d=_todoDrag; if(!d)return;
   e.preventDefault();
@@ -185,6 +191,9 @@ function endTodoDrag(e){
   document.removeEventListener('pointermove',onTodoDragMove);
   document.removeEventListener('pointerup',endTodoDrag);
   document.removeEventListener('pointercancel',endTodoDrag);
+  document.removeEventListener('selectstart',blockSelect);
+  document.body.classList.remove('todo-dragging');
+  try{ const sel=window.getSelection(); if(sel)sel.removeAllRanges(); }catch(_){}
   d.row.classList.remove('dragging');
   if(!d.moved)return;
   const ids=[...d.body.querySelectorAll('.todo-item:not(.done)')].map(el=>el.dataset.id).filter(Boolean);
