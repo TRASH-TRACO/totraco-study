@@ -321,7 +321,8 @@ label.fbtn{cursor:pointer;}
 .row-num{font-family:var(--font-mono);font-size:11px;color:var(--text3);background:var(--bg2);text-align:center;padding:8px 6px;border-right:1px solid var(--border);min-width:36px;cursor:pointer;user-select:none;position:relative;}
 .row-num:hover{background:var(--bg3);}
 .ins-btn{opacity:0;position:absolute;left:50%;transform:translateX(-50%);bottom:-9px;z-index:5;background:var(--accent);color:#fff;border:none;border-radius:8px;padding:1px 6px;font-size:9px;cursor:pointer;white-space:nowrap;transition:opacity .12s;font-family:inherit;font-weight:600;}
-.row-num:hover .ins-btn,.ins-btn:hover{opacity:1;}
+@media (hover:hover) and (pointer:fine){ .row-num:hover .ins-btn,.ins-btn:hover{opacity:1;} }
+@media (hover:none){ .ins-btn{opacity:.85;} }
 /* 과목 관리 표의 이름 칸 — 셀에 딱 맞게 (문제 등록 그리드와 달리 늘 입력 상태) */
 #subj-grid-wrap .cell-ch input{width:100%;min-width:80px;padding:8px 10px;border:none;background:transparent;
   font-family:inherit;font-size:12px;color:var(--text);outline:none;}
@@ -363,7 +364,8 @@ label.fbtn{cursor:pointer;}
 .th-txt{flex:1;min-width:0;}
 .col-del{border:none;background:transparent;color:var(--text3);cursor:pointer;font-size:11px;line-height:1;
   padding:2px 3px;border-radius:var(--r2);opacity:0;transition:opacity .12s;}
-.ss-table th:hover .col-del{opacity:1;}
+@media (hover:hover) and (pointer:fine){ .ss-table th:hover .col-del{opacity:1;} }
+@media (hover:none){ .col-del{opacity:.8;} }
 .col-del:hover{color:var(--red);background:var(--fin-bg);}
 .th-addcol{min-width:74px;padding:6px 8px;}
 .cell-spacer{background:var(--bg2);min-width:74px;}
@@ -779,23 +781,35 @@ body.todo-dragging,body.todo-dragging *{user-select:none !important;-webkit-user
   border-radius:var(--r);background:var(--bg);margin-bottom:6px;}
 .todo-item:hover{border-color:var(--border2);}
 .todo-item.done{background:var(--bg2);}
-.todo-check{width:20px;height:20px;flex:0 0 20px;border:1.5px solid var(--border2);border-radius:6px;
+.todo-check{position:relative;touch-action:manipulation;width:20px;height:20px;flex:0 0 20px;border:1.5px solid var(--border2);border-radius:6px;
   background:transparent;color:#fff;font-size:11px;font-weight:700;line-height:1;cursor:pointer;
   display:flex;align-items:center;justify-content:center;transition:all .12s;padding:0;}
-.todo-check:hover{border-color:var(--accent);}
+/* 보이는 네모는 20px지만 손가락이 닿는 영역은 36px로 넓힌다 */
+.todo-check::after{content:'';position:absolute;inset:-8px;}
+@media (hover:hover) and (pointer:fine){ .todo-check:hover{border-color:var(--accent);} }
+.todo-item .pu-btn,.todo-del,.todo-due{touch-action:manipulation;}
 .todo-item.done .todo-check{background:var(--done);border-color:var(--done);}
 .todo-text{flex:1;min-width:0;font-size:13px;color:var(--text);line-height:1.5;cursor:text;word-break:break-word;}
 .todo-item.done .todo-text{color:var(--text3);text-decoration:line-through;}
 .todo-date{font-size:10px;color:var(--text3);font-family:var(--font-mono);white-space:nowrap;}
 .todo-edit{flex:1;min-width:0;padding:5px 8px;border:1px solid var(--accent);border-radius:var(--r2);
   background:var(--bg);color:var(--text);font-family:inherit;font-size:13px;outline:none;}
-.todo-act{opacity:0;transition:opacity .12s;}
-.todo-item:hover .todo-act,.todo-act:focus{opacity:1;}
+/* 손 대는 기기(터치)에서는 숨기지 않는다.
+   iOS 사파리는 hover로 모습이 바뀌는 요소를 처음 탭할 때 hover만 먹이고 클릭을 삼켜서,
+   '한 번 눌러선 안 되고 두 번 눌러야 되는' 증상이 생긴다. */
+.todo-act{opacity:1;transition:opacity .12s;}
+@media (hover:hover) and (pointer:fine){
+  .todo-act{opacity:0;}
+  .todo-item:hover .todo-act,.todo-act:focus{opacity:1;}
+}
 .todo-del{border:none;background:transparent;color:var(--text3);font-size:13px;line-height:1;cursor:pointer;
-  padding:3px 5px;border-radius:var(--r2);opacity:0;transition:opacity .12s;}
-.todo-item:hover .todo-del,.todo-del:focus{opacity:1;}
+  padding:3px 5px;border-radius:var(--r2);opacity:1;transition:opacity .12s;}
+@media (hover:hover) and (pointer:fine){
+  .todo-del{opacity:0;}
+  .todo-item:hover .todo-del,.todo-del:focus{opacity:1;}
+}
 .todo-del:hover{color:var(--red);background:var(--fin-bg);}
-@media(max-width:640px){ .todo-act,.todo-del{opacity:1;} }
+
 
 /* ── 오답노트 ── */
 .wrong-empty{text-align:center;padding:56px 20px;border:1px dashed var(--border2);border-radius:var(--radius-lg);}
