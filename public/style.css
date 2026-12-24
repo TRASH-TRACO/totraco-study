@@ -714,14 +714,15 @@ label.fbtn{cursor:pointer;}
   .cal-ch-nm{min-width:0;}
 }
 
-/* ── 할 일: 우선순위 · 예정일 ── */
-.todo-pri{flex:0 0 18px;width:18px;height:18px;border:none;border-radius:50%;cursor:pointer;padding:0;
-  font-size:11px;font-weight:800;line-height:1;display:flex;align-items:center;justify-content:center;
-  background:var(--bg3);color:var(--text3);transition:all .12s;}
-.todo-pri.hi{background:var(--fin-bg);color:var(--fin);box-shadow:inset 0 0 0 1px var(--fin-border);}
-.todo-pri.lo{color:var(--text3);opacity:.6;}
-.todo-pri.static{cursor:default;}
-.todo-item.pri-hi{border-color:var(--fin-border);}
+/* ── 할 일: 순서(우선순위) · 예정일 ── */
+/* 손잡이 — 끌어서 순서를 바꾼다. touch-action:none 이라야 터치에서 스크롤에 안 뺏긴다. */
+.todo-grip{flex:0 0 16px;width:16px;text-align:center;color:var(--text3);opacity:.45;cursor:grab;
+  font-size:13px;line-height:1;user-select:none;touch-action:none;}
+.todo-grip:hover{opacity:.9;color:var(--text2);}
+.todo-grip:active{cursor:grabbing;}
+.todo-grip.off{visibility:hidden;cursor:default;}
+.todo-item.dragging{opacity:.75;box-shadow:0 6px 18px rgba(0,0,0,.14);border-color:var(--accent);
+  background:var(--bg);transform:scale(1.01);}
 .todo-due{border:1px dashed var(--border2);background:transparent;color:var(--text3);cursor:pointer;
   border-radius:999px;padding:2px 8px;font-size:10px;font-family:var(--font-mono);white-space:nowrap;line-height:1.5;}
 .todo-due:hover{border-color:var(--accent);color:var(--accent);}

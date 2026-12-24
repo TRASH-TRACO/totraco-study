@@ -104,10 +104,8 @@ function calTodoHtml(ds){
            `<button type="button" class="cal-todo-add" title="이 날 할 일 추가">＋ 추가</button></div>`+
            `<div class="cal-todos">`;
   list.forEach(t=>{
-    const pri=todoPri(t), pd=TODO_PRI[pri];
     html+=`<div class="cal-todo-item${t.done?' done':''}" data-id="${escapeHtml(t.id)}">`+
       `<button type="button" class="todo-check" title="${t.done?'완료 해제':'완료'}">${t.done?'✓':''}</button>`+
-      (pri!==1?`<span class="todo-pri ${pd.cls} static">${pd.mark}</span>`:'')+
       `<span class="cal-todo-txt">${escapeHtml(t.text)}</span>`+
       (t.done&&t.doneAt===ds&&t.due!==ds?`<span class="todo-date">완료</span>`:'')+
     `</div>`;

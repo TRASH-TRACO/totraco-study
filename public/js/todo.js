@@ -2,14 +2,16 @@
 // 할 일 (Todo)
 // ══════════════════════════════════════════
 // 공부와 직접 묶이지 않는 잡다한 할 일을 적어두는 탭.
-// TODOS: [{ id, text, done, created, doneAt, pri, due }]
-//   pri — 우선순위 2:높음 1:보통(기본) 0:낮음. 미완료는 높은 것부터 위로 온다.
+// TODOS: [{ id, text, done, created, doneAt, ord, due, pri }]
+//   ord — 우선순위 = 목록에서의 순서. 손잡이(⠿)를 끌어 바꾼다. 작을수록 위.
 //   due — 'YYYY-MM-DD' 예정일(선택). 넣으면 학습 캘린더에도 뜬다.
+//   pri — 예전 우선순위(높음/보통/낮음). 지금은 정렬에 쓰지 않고, 처음 한 번
+//         그때 보이던 순서를 ord로 옮기는 데만 쓴다(기존 사용자 순서 보존).
 // 완료한 건 아래로 내린다.
 let TODOS=[];
 let _todoEditId=null;            // 수정 중인 항목
 const TODO_MAX=200;              // 한 줄 길이 제한
-const TODO_PRI={2:{label:'높음',mark:'!',cls:'hi'},1:{label:'보통',mark:'',cls:'mid'},0:{label:'낮음',mark:'↓',cls:'lo'}};
+/** 예전 우선순위 값(2:높음 1:보통 0:낮음) — 순서(ord)로 옮기는 마이그레이션에만 쓴다 */
 function todoPri(t){ const n=Number(t&&t.pri); return (n===0||n===2)?n:1; }
 
 /** 예정일 라벨 — 올해면 '12/25', 다른 해면 '26/12/25' */
@@ -29,22 +31,33 @@ async function loadTodos(){
   try{ const v=await idbGet('todos'); if(Array.isArray(v))TODOS=v; }
   catch(_){ try{ const s=localStorage.getItem('todos'); if(s)TODOS=JSON.parse(s); }catch(__){} }
   if(!Array.isArray(TODOS))TODOS=[];
+  ensureTodoOrd();
+}
+/** 순서 번호가 없는 항목에 번호를 매긴다 — 예전 우선순위·예정일 순서를 그대로 옮긴다. */
+function ensureTodoOrd(){
+  if(!TODOS.length||TODOS.every(t=>typeof t.ord==='number'))return;
+  const idx=new Map(TODOS.map((t,i)=>[t.id,i]));
+  const legacy=[...TODOS].sort((a,b)=>{
+    const pa=todoPri(a),pb=todoPri(b);
+    if(pa!==pb)return pb-pa;
+    const da=a.due||'9999',db=b.due||'9999';
+    if(da!==db)return da.localeCompare(db);
+    return idx.get(a.id)-idx.get(b.id);
+  });
+  legacy.forEach((t,i)=>{ t.ord=i; });
+  saveTodos();
+}
+function nextTodoOrd(){
+  return TODOS.reduce((m,t)=>Math.max(m,typeof t.ord==='number'?t.ord:0),0)+1;
 }
 
 // ── 조작 ──────────────────────────────────
 function addTodo(text){
   const t=(text||'').trim().slice(0,TODO_MAX);
   if(!t)return false;
-  TODOS.push({id:newTodoId(),text:t,done:false,created:todayStr()});
+  TODOS.push({id:newTodoId(),text:t,done:false,created:todayStr(),ord:nextTodoOrd()});
   saveTodos();
   return true;
-}
-/** 우선순위 돌려가며 바꾸기 — 보통 → 높음 → 낮음 → 보통 */
-function cycleTodoPri(id){
-  const it=TODOS.find(x=>x.id===id); if(!it)return;
-  const next={1:2,2:0,0:1}[todoPri(it)];
-  if(next===1)delete it.pri; else it.pri=next;
-  saveTodos();
 }
 /** 예정일 지정/해제 — 넣으면 학습 캘린더에도 표시된다 */
 function setTodoDue(id,date){
@@ -62,7 +75,8 @@ function updateTodo(id,text){
 function toggleTodo(id){
   const it=TODOS.find(x=>x.id===id); if(!it)return;
   it.done=!it.done;
-  if(it.done)it.doneAt=todayStr(); else delete it.doneAt;
+  if(it.done)it.doneAt=todayStr();
+  else { delete it.doneAt; it.ord=nextTodoOrd(); }   // 다시 할 일로 올라오면 맨 아래에
   saveTodos();
 }
 function removeTodo(id){
@@ -76,19 +90,21 @@ function clearDoneTodos(){
   TODOS=TODOS.filter(t=>!t.done);saveTodos();renderTodos();
   showToast('🗑 완료한 '+n+'개를 지웠어요');
 }
-/** 미완료 먼저 — 그 안에서는 우선순위 높은 것 → 예정일 빠른 것 → 추가한 순서 */
+/** 미완료 먼저 — 그 안에서는 손으로 정한 순서(ord)대로. 완료한 건 최근 완료순으로 아래에. */
 function todoOrder(){
   const idx=new Map(TODOS.map((t,i)=>[t.id,i]));
-  const cmp=(a,b)=>{
-    const pa=todoPri(a),pb=todoPri(b);
-    if(pa!==pb)return pb-pa;                                   // 높은 우선순위 먼저
-    const da=a.due||'',db=b.due||'';
-    if(da!==db)return (da?da:'9999').localeCompare(db?db:'9999');   // 예정일 빠른 것 먼저, 없으면 뒤로
-    return idx.get(a.id)-idx.get(b.id);                        // 그다음은 추가 순서
-  };
-  const undone=TODOS.filter(t=>!t.done).sort(cmp);
+  const ord=t=>(typeof t.ord==='number'?t.ord:idx.get(t.id));
+  const undone=TODOS.filter(t=>!t.done).sort((a,b)=>ord(a)-ord(b)||idx.get(a.id)-idx.get(b.id));
   const done=TODOS.filter(t=>t.done).sort((a,b)=>(b.doneAt||'').localeCompare(a.doneAt||''));
   return undone.concat(done);
+}
+/** 화면에 보이는 순서를 그대로 저장한다 (드래그로 옮긴 뒤 호출) */
+function commitTodoOrder(ids){
+  ids.forEach((id,i)=>{ const t=TODOS.find(x=>x.id===id); if(t)t.ord=i; });
+  // 완료 항목은 뒤쪽 번호로 밀어 둔다(다시 미완료가 되면 맨 아래로 가게)
+  let n=ids.length;
+  TODOS.filter(t=>t.done).forEach(t=>{ if(typeof t.ord!=='number'||t.ord<n)t.ord=n++; });
+  saveTodos();
 }
 /** 그 날짜의 할 일 — 예정일이 그날이거나, 그날 완료한 것 (캘린더용) */
 function todosForDate(ds){
@@ -126,6 +142,57 @@ function commitEditTodo(id){
   _todoEditId=null;renderTodos();
 }
 
+// ── 드래그로 순서(우선순위) 바꾸기 ──────────
+// HTML5 drag-and-drop은 터치에서 동작하지 않아 포인터 이벤트로 직접 처리한다.
+// 끌고 있는 행을 포인터 아래 행과 바로 바꿔치기해서(placeholder 없이) 움직임이 그대로 보인다.
+let _todoDrag=null;
+function startTodoDrag(e,row){
+  if(e.button!==undefined&&e.button!==0)return;    // 왼쪽 버튼/터치만
+  e.preventDefault();
+  const body=document.getElementById('todo-body');
+  if(!body)return;
+  _todoDrag={row,body,moved:false,pid:e.pointerId};
+  row.classList.add('dragging');
+  // 끌고 있는 행을 DOM에서 옮기면 그 행(과 손잡이)에 걸어둔 포인터 캡처가 풀려
+  // 이동·놓기 이벤트를 놓친다. 그래서 document에 걸어 끝까지 받는다.
+  document.addEventListener('pointermove',onTodoDragMove);
+  document.addEventListener('pointerup',endTodoDrag);
+  document.addEventListener('pointercancel',endTodoDrag);
+}
+function onTodoDragMove(e){
+  const d=_todoDrag; if(!d)return;
+  e.preventDefault();
+  // 포인터 Y와 다른 행들의 중간선을 비교해 들어갈 자리를 정한다.
+  // (elementFromPoint는 포인터 캡처와 얽혀 이동이 끊기는 일이 있어 좌표로 직접 계산한다)
+  const others=[...d.body.querySelectorAll('.todo-item:not(.done)')].filter(el=>el!==d.row);
+  let ref=null;                                   // 이 행 '앞'에 넣는다. null이면 맨 끝.
+  for(const el of others){
+    const r=el.getBoundingClientRect();
+    if(e.clientY < r.top+r.height/2){ ref=el; break; }
+  }
+  if(ref===null){
+    const lastDone=d.body.querySelector('.todo-item.done');
+    ref=lastDone||null;                            // 완료 묶음 위가 미완료의 끝이다
+  }
+  if(ref!==d.row&&ref!==d.row.nextSibling){
+    d.body.insertBefore(d.row,ref);
+    d.moved=true;
+  }
+}
+function endTodoDrag(e){
+  const d=_todoDrag; if(!d)return;
+  _todoDrag=null;
+  document.removeEventListener('pointermove',onTodoDragMove);
+  document.removeEventListener('pointerup',endTodoDrag);
+  document.removeEventListener('pointercancel',endTodoDrag);
+  d.row.classList.remove('dragging');
+  if(!d.moved)return;
+  const ids=[...d.body.querySelectorAll('.todo-item:not(.done)')].map(el=>el.dataset.id).filter(Boolean);
+  commitTodoOrder(ids);
+  renderTodos();
+  showToast('순서를 바꿨어요');
+}
+
 function renderTodos(){
   const body=document.getElementById('todo-body');
   if(!body)return;
@@ -153,7 +220,8 @@ function renderTodos(){
   body.innerHTML='';
   list.forEach(t=>{
     const row=document.createElement('div');
-    row.className='todo-item'+(t.done?' done':'')+(!t.done&&todoPri(t)===2?' pri-hi':'');
+    row.className='todo-item'+(t.done?' done':'');
+    row.dataset.id=t.id;
 
     // 완료 체크
     const box=document.createElement('button');box.type='button';box.className='todo-check';
@@ -162,13 +230,15 @@ function renderTodos(){
     box.onclick=()=>{ toggleTodo(t.id); renderTodos(); if(curNav==='cal')renderCalendar(); };
     row.appendChild(box);
 
-    // 우선순위 — 눌러서 보통 → 높음 → 낮음 순으로 바꾼다
-    const pri=todoPri(t), pd=TODO_PRI[pri];
-    const pb=document.createElement('button');pb.type='button';pb.className='todo-pri '+pd.cls;
-    pb.textContent=pd.mark||'·';
-    pb.title='우선순위: '+pd.label+' (눌러서 바꾸기)';
-    pb.onclick=()=>{ cycleTodoPri(t.id); renderTodos(); };
-    row.appendChild(pb);
+    // 우선순위 = 순서. 손잡이를 끌어 올리고 내린다(완료한 건 자리 고정).
+    const grip=document.createElement('div');
+    grip.className='todo-grip'+(t.done?' off':'');
+    grip.textContent='⠿';
+    if(!t.done){
+      grip.title='끌어서 순서(우선순위) 바꾸기';
+      grip.addEventListener('pointerdown',e=>startTodoDrag(e,row));
+    }
+    row.appendChild(grip);
 
     if(_todoEditId===t.id){
       // 수정 모드 — 인풋 + 저장/취소
