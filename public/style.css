@@ -716,6 +716,18 @@ label.fbtn{cursor:pointer;}
   .cal-ch-nm{min-width:0;}
 }
 
+/* 완료 묶음 아코디언 */
+.todo-done-hdr{display:flex;align-items:center;gap:7px;width:100%;margin:10px 0 6px;padding:7px 10px;
+  border:1px solid var(--border);border-radius:var(--r);background:var(--bg2);cursor:pointer;
+  font-family:inherit;font-size:11px;font-weight:600;color:var(--text3);touch-action:manipulation;}
+.todo-done-hdr:hover{border-color:var(--border2);color:var(--text2);}
+.tdh-chev{width:0;height:0;border-left:4px solid currentColor;border-top:3.5px solid transparent;
+  border-bottom:3.5px solid transparent;transition:transform .15s;}
+.todo-done-hdr.open .tdh-chev{transform:rotate(90deg);}
+.tdh-t{flex:1;text-align:left;}
+.tdh-n{font-family:var(--font-mono);background:var(--bg3);border-radius:999px;padding:1px 7px;}
+.todo-done-box{display:flex;flex-direction:column;}
+
 /* ── 할 일: 순서(우선순위) · 예정일 ── */
 /* 손잡이 — 끌어서 순서를 바꾼다. touch-action:none 이라야 터치에서 스크롤에 안 뺏긴다. */
 .todo-grip{flex:0 0 16px;width:16px;text-align:center;color:var(--text3);opacity:.45;cursor:grab;

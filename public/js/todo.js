@@ -10,6 +10,13 @@
 // 완료한 건 아래로 내린다.
 let TODOS=[];
 let _todoEditId=null;            // 수정 중인 항목
+// 완료 묶음 접기 — 쌓이면 목록이 길어져 기본은 접어 둔다. 상태는 이 기기에만 남긴다.
+const TODO_DONE_KEY='todoDoneOpen';
+function todoDoneOpen(){ try{ return localStorage.getItem(TODO_DONE_KEY)==='1'; }catch(_){ return false; } }
+function toggleTodoDone(){
+  try{ localStorage.setItem(TODO_DONE_KEY, todoDoneOpen()?'0':'1'); }catch(_){}
+  renderTodos();
+}
 const TODO_MAX=200;              // 한 줄 길이 제한
 /** 예전 우선순위 값(2:높음 1:보통 0:낮음) — 순서(ord)로 옮기는 마이그레이션에만 쓴다 */
 function todoPri(t){ const n=Number(t&&t.pri); return (n===0||n===2)?n:1; }
@@ -170,16 +177,18 @@ function onTodoDragMove(e){
   e.preventDefault();
   // 포인터 Y와 다른 행들의 중간선을 비교해 들어갈 자리를 정한다.
   // (elementFromPoint는 포인터 캡처와 얽혀 이동이 끊기는 일이 있어 좌표로 직접 계산한다)
-  const others=[...d.body.querySelectorAll('.todo-item:not(.done)')].filter(el=>el!==d.row);
+  const others=[...d.body.children].filter(el=>el!==d.row&&el.classList&&
+                 el.classList.contains('todo-item')&&!el.classList.contains('done'));
   let ref=null;                                   // 이 행 '앞'에 넣는다. null이면 맨 끝.
   for(const el of others){
     const r=el.getBoundingClientRect();
     if(e.clientY < r.top+r.height/2){ ref=el; break; }
   }
   if(ref===null){
-    const lastDone=d.body.querySelector('.todo-item.done');
-    ref=lastDone||null;                            // 완료 묶음 위가 미완료의 끝이다
+    // 미완료의 끝 = 완료 묶음 머리글 바로 위. (완료 항목은 아코디언 안에 있어 body의 자식이 아니다)
+    ref=d.body.querySelector('.todo-done-hdr')||null;
   }
+  if(ref&&ref.parentNode!==d.body)ref=null;        // 엉뚱한 부모에 끼워 넣지 않는다
   if(ref!==d.row&&ref!==d.row.nextSibling){
     d.body.insertBefore(d.row,ref);
     d.moved=true;
@@ -196,7 +205,8 @@ function endTodoDrag(e){
   try{ const sel=window.getSelection(); if(sel)sel.removeAllRanges(); }catch(_){}
   d.row.classList.remove('dragging');
   if(!d.moved)return;
-  const ids=[...d.body.querySelectorAll('.todo-item:not(.done)')].map(el=>el.dataset.id).filter(Boolean);
+  const ids=[...d.body.children].filter(el=>el.classList&&el.classList.contains('todo-item')&&!el.classList.contains('done'))
+                                .map(el=>el.dataset.id).filter(Boolean);
   commitTodoOrder(ids);
   renderTodos();
   showToast('순서를 바꿨어요');
@@ -216,7 +226,8 @@ function renderTodos(){
     meta.innerHTML='';
     if(TODOS.length){
       const sum=document.createElement('span');sum.className='todo-sum';
-      sum.textContent=TODOS.length+'개 · '+doneN+'개 완료';
+      const left=TODOS.length-doneN;
+      sum.textContent=left?('남은 일 '+left+'개'):'다 끝냈어요 🎉';
       meta.appendChild(sum);
       if(doneN){
         const cb=document.createElement('button');cb.type='button';cb.className='pu-btn';
@@ -227,6 +238,21 @@ function renderTodos(){
   }
 
   body.innerHTML='';
+  // 완료한 건 접었다 펼 수 있게 따로 담는다
+  const doneOpen=todoDoneOpen();
+  let doneBox=null;
+  if(doneN){
+    const hd=document.createElement('button');hd.type='button';
+    hd.className='todo-done-hdr'+(doneOpen?' open':'');
+    hd.innerHTML='<span class="tdh-chev"></span><span class="tdh-t">완료한 일</span>'+
+                 '<span class="tdh-n">'+doneN+'</span>';
+    hd.title=doneOpen?'접기':'펼치기';
+    hd.onclick=toggleTodoDone;
+    doneBox=document.createElement('div');doneBox.className='todo-done-box';
+    if(!doneOpen)doneBox.style.display='none';
+    // 머리글·묶음은 미완료 목록을 다 그린 뒤 붙인다(아래에서 appendChild)
+    body._doneHdr=hd;body._doneBox=doneBox;
+  }
   list.forEach(t=>{
     const row=document.createElement('div');
     row.className='todo-item'+(t.done?' done':'');
@@ -292,6 +318,7 @@ function renderTodos(){
       xb.onclick=()=>{ if(removeTodo(t.id))renderTodos(); };
       row.appendChild(xb);
     }
-    body.appendChild(row);
+    (t.done&&doneBox?doneBox:body).appendChild(row);
   });
+  if(doneBox){ body.appendChild(body._doneHdr); body.appendChild(doneBox); }
 }
