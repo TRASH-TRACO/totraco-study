@@ -59,12 +59,29 @@ function nextTodoOrd(){
 }
 
 // ── 조작 ──────────────────────────────────
+/** 구분선인가 — 목록을 눈으로 나누기만 하는 줄. 체크·예정일·완료 개념이 없다. */
+function isSep(t){ return !!(t&&t.sep); }
+/** '---' 처럼 줄표만 적으면 구분선으로 본다 */
+function looksLikeSep(text){ return /^[-–—\s_=·]{3,}$/.test((text||'').trim()); }
 function addTodo(text){
-  const t=(text||'').trim().slice(0,TODO_MAX);
-  if(!t)return false;
-  TODOS.push({id:newTodoId(),text:t,done:false,created:todayStr(),ord:nextTodoOrd()});
+  const raw=(text||'').trim();
+  if(!raw)return false;
+  if(looksLikeSep(raw))return addTodoSep();
+  TODOS.push({id:newTodoId(),text:raw.slice(0,TODO_MAX),done:false,created:todayStr(),ord:nextTodoOrd()});
   saveTodos();
   return true;
+}
+/** 구분선 추가 — 이름을 달면 그 자리에 가운데 글씨로 보인다 */
+function addTodoSep(label){
+  TODOS.push({id:newTodoId(),sep:true,text:(label||'').trim().slice(0,40),done:false,
+              created:todayStr(),ord:nextTodoOrd()});
+  saveTodos();
+  return true;
+}
+function addSepFromButton(){
+  addTodoSep();
+  renderTodos();
+  const inp=document.getElementById('todo-input'); if(inp)inp.focus();
 }
 /** 예정일 지정/해제 — 넣으면 학습 캘린더에도 표시된다 */
 function setTodoDue(id,date){
@@ -75,6 +92,7 @@ function setTodoDue(id,date){
 function updateTodo(id,text){
   const it=TODOS.find(x=>x.id===id); if(!it)return false;
   const t=(text||'').trim().slice(0,TODO_MAX);
+  if(isSep(it)){ it.text=t.slice(0,40); saveTodos(); return true; }   // 구분선은 비워도 선으로 남는다
   if(!t){ return removeTodo(id); }   // 비우면 삭제와 같다
   if(it.text===t)return false;
   it.text=t;saveTodos();return true;
@@ -115,12 +133,13 @@ function commitTodoOrder(ids){
 }
 /** 그 날짜의 할 일 — 예정일이 그날이거나, 그날 완료한 것 (캘린더용) */
 function todosForDate(ds){
-  return TODOS.filter(t=>t.due===ds||(t.done&&t.doneAt===ds));
+  return TODOS.filter(t=>!isSep(t)&&(t.due===ds||(t.done&&t.doneAt===ds)));
 }
 /** 날짜별 할 일 개수 인덱스 — 캘린더 달력 칸 표시용 */
 function todoDateIndex(){
   const by={};
   TODOS.forEach(t=>{
+    if(isSep(t))return;
     const add=(ds,done)=>{ if(!ds)return; (by[ds]=by[ds]||{total:0,done:0}); by[ds].total++; if(done)by[ds].done++; };
     if(t.due)add(t.due,t.done);
     if(t.done&&t.doneAt&&t.doneAt!==t.due)add(t.doneAt,true);
@@ -212,21 +231,57 @@ function endTodoDrag(e){
   showToast('순서를 바꿨어요');
 }
 
+/** 구분선 한 줄 — 끌어서 옮기고, 눌러서 이름을 달고, ✕로 지운다 */
+function makeSepRow(t){
+  const row=document.createElement('div');
+  row.className='todo-item todo-sep';row.dataset.id=t.id;
+  const grip=document.createElement('div');
+  grip.className='todo-grip';grip.textContent='⠿';grip.title='끌어서 옮기기';
+  grip.addEventListener('pointerdown',e=>startTodoDrag(e,row));
+  row.appendChild(grip);
+
+  if(_todoEditId===t.id){
+    const inp=document.createElement('input');inp.className='todo-edit';inp.id='todo-edit-input';
+    inp.value=t.text||'';inp.maxLength=40;inp.placeholder='구분선 이름 (비워도 됩니다)';
+    inp.onkeydown=e=>{
+      if(e.key==='Enter'){ e.preventDefault(); commitEditTodo(t.id); }
+      else if(e.key==='Escape'){ e.preventDefault(); cancelEditTodo(); }
+    };
+    row.appendChild(inp);
+    const ok=document.createElement('button');ok.type='button';ok.className='pu-btn todo-act';
+    ok.textContent='저장';ok.onclick=()=>commitEditTodo(t.id);
+    row.appendChild(ok);
+    setTimeout(()=>{ const el=document.getElementById('todo-edit-input'); if(el){el.focus();el.select();} },0);
+  }else{
+    const line=document.createElement('div');line.className='sep-line';
+    line.title='눌러서 이름 달기';
+    if(t.text)line.innerHTML='<span class="sep-label"></span>',line.firstChild.textContent=t.text;
+    line.onclick=()=>startEditTodo(t.id);
+    row.appendChild(line);
+  }
+  const xb=document.createElement('button');xb.type='button';xb.className='todo-del';
+  xb.textContent='✕';xb.title='구분선 지우기';
+  xb.onclick=()=>{ if(removeTodo(t.id))renderTodos(); };
+  row.appendChild(xb);
+  return row;
+}
+
 function renderTodos(){
   const body=document.getElementById('todo-body');
   if(!body)return;
   const empty=document.getElementById('todo-empty');
   const list=todoOrder();
-  const doneN=TODOS.filter(t=>t.done).length;
-  if(empty)empty.style.display=TODOS.length?'none':'block';
+  const real=TODOS.filter(t=>!isSep(t));            // 구분선은 개수에 안 센다
+  const doneN=real.filter(t=>t.done).length;
+  if(empty)empty.style.display=real.length?'none':'block';
 
   // 요약 + 완료 지우기
   const meta=document.getElementById('todo-meta');
   if(meta){
     meta.innerHTML='';
-    if(TODOS.length){
+    if(real.length){
       const sum=document.createElement('span');sum.className='todo-sum';
-      const left=TODOS.length-doneN;
+      const left=real.length-doneN;
       sum.textContent=left?('남은 일 '+left+'개'):'다 끝냈어요 🎉';
       meta.appendChild(sum);
       if(doneN){
@@ -254,6 +309,7 @@ function renderTodos(){
     body._doneHdr=hd;body._doneBox=doneBox;
   }
   list.forEach(t=>{
+    if(isSep(t)){ body.appendChild(makeSepRow(t)); return; }
     const row=document.createElement('div');
     row.className='todo-item'+(t.done?' done':'');
     row.dataset.id=t.id;

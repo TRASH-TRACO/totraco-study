@@ -716,6 +716,16 @@ label.fbtn{cursor:pointer;}
   .cal-ch-nm{min-width:0;}
 }
 
+/* 구분선 — 목록을 눈으로 나누는 줄 */
+.todo-item.todo-sep{background:transparent;border:none;padding:2px 12px;margin-bottom:2px;min-height:26px;}
+.todo-item.todo-sep:hover{border:none;}
+.sep-line{flex:1;min-width:0;display:flex;align-items:center;gap:8px;cursor:text;height:22px;}
+.sep-line::before,.sep-line::after{content:'';flex:1;border-top:1px dashed var(--border2);}
+.sep-line:not(:has(.sep-label))::after{display:none;}
+.sep-label{font-size:11px;font-weight:600;color:var(--text3);white-space:nowrap;letter-spacing:.02em;}
+.todo-sep .todo-grip{opacity:.3;}
+.todo-add-sep{flex:none;white-space:nowrap;font-size:12px;padding:0 12px;}
+
 /* 완료 묶음 아코디언 */
 .todo-done-hdr{display:flex;align-items:center;gap:7px;width:100%;margin:10px 0 6px;padding:7px 10px;
   border:1px solid var(--border);border-radius:var(--r);background:var(--bg2);cursor:pointer;
