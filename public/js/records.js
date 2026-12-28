@@ -81,6 +81,7 @@ function recordSolve(subj,ci,type,num,done){
     e.subj=subj;e.ci=ci;e.type=type;e.num=num;
     e.ch=(DATA[subj]&&DATA[subj][ci]&&DATA[subj][ci].ch)||e.ch||'';
     if(!e.dates.includes(today))e.dates.push(today);
+    if(clearDoingKey(pid))saveDoing();   // 다 풀었으면 '진행중'은 저절로 풀린다
   }else{
     const e=LOG[pid];
     if(e){
@@ -238,6 +239,49 @@ async function saveRetryDone(){
 async function loadRetryDone(){
   try{ const v=await idbGet('retry_done'); if(v&&typeof v==='object')RETRY_DONE=v; }
   catch(_){ try{ const s=localStorage.getItem('retry_done'); if(s)RETRY_DONE=JSON.parse(s); }catch(__){} }
+}
+
+// ══════════════════════════════════════════
+// 진행중 — 물음이 여러 개라 한 번에 못 끝낸 문제
+// ══════════════════════════════════════════
+// 완료(S)와 따로 둔다. '아직 안 푼 것'이지만 손은 댄 상태라서,
+// 다음에 열었을 때 어디까지 했는지 알아보려고 쓴다.
+//  DOING: { pid: true | '(1),(2)' }   값이 글이면 '어디까지 했는지' 메모
+//         다시풀기 예약은 'r:'+rid 를 열쇠로 쓴다(같은 문제라도 예약은 따로 센다)
+let DOING={};
+async function saveDoing(){
+  try{ await idbSet('doing',DOING); }
+  catch(_){ try{ localStorage.setItem('doing',JSON.stringify(DOING)); }catch(__){} }
+  window.CloudSync?.schedulePush();
+}
+async function loadDoing(){
+  try{ const v=await idbGet('doing'); if(v&&typeof v==='object')DOING=v; }
+  catch(_){ try{ const s=localStorage.getItem('doing'); if(s)DOING=JSON.parse(s); }catch(__){} }
+}
+function doingKey(subj,ci,type,num){ return pidOf(subj,ci,type,num); }
+function isDoing(subj,ci,type,num){ const k=doingKey(subj,ci,type,num); return !!(k&&DOING[k]); }
+/** 메모가 있으면 그 글, 없으면 '' */
+function doingNote(subj,ci,type,num){
+  const k=doingKey(subj,ci,type,num); if(!k)return '';
+  const v=DOING[k];
+  return (typeof v==='string')?v:'';
+}
+/** note를 주면 메모까지, 안 주면 표시만. ''·null이면 해제 */
+function setDoing(subj,ci,type,num,note){
+  const k=doingKey(subj,ci,type,num); if(!k)return;
+  if(note===null||note===false){ delete DOING[k]; }
+  else DOING[k]=(typeof note==='string'&&note.trim())?note.trim().slice(0,40):true;
+  saveDoing();
+}
+function clearDoingKey(k){ if(k&&DOING[k]){ delete DOING[k]; return true; } return false; }
+// 예약(다시풀기)용 — 같은 문제라도 예약 건은 따로 센다
+function isDoingRid(rid){ return !!DOING['r:'+rid]; }
+function doingNoteRid(rid){ const v=DOING['r:'+rid]; return (typeof v==='string')?v:''; }
+function setDoingRid(rid,note){
+  if(!rid)return;
+  if(note===null||note===false)delete DOING['r:'+rid];
+  else DOING['r:'+rid]=(typeof note==='string'&&note.trim())?note.trim().slice(0,40):true;
+  saveDoing();
 }
 
 // 오답 표시
@@ -455,6 +499,7 @@ function toggleRetryDone(rid){
   // 그날 그 문제 완료가 '다시 풀기'였음을 표식 → 캘린더에서 구분 표시
   const pid=r.pid||pidOf(r.subj,r.ci,r.type,r.num);
   if(pid){ const key=pid+'|'+todayStr(); if(r.done)RETRY_DONE[key]=true; else delete RETRY_DONE[key]; }
+  if(r.done&&clearDoingKey('r:'+rid))saveDoing();   // 다 풀었으면 '진행중'은 저절로 풀린다
   saveRetries();saveLog();saveRetryDone();
 }
 // 특정 일차/과목의 재수강들
@@ -475,7 +520,8 @@ function clearRetriesForSubj(subj){
 async function clearAllRetries(){
   SUBJECTS.forEach(s=>{ if(RETRY_BASE[s.id])clearRetriesForSubj(s.id); });
   RETRIES=[]; WRONG={}; RETRY_BASE={};
-  await saveRetries(); await saveAllSubjData();
+  DOING={};   // 다음 회차에선 '어디까지 풀었는지'도 뜻을 잃는다
+  await saveRetries(); await saveDoing(); await saveAllSubjData();
 }
 // 원본 문제의 완료를 해제하면 그 문제의 오답·다시풀기 예약도 함께 해제한다.
 // 바뀐 게 있으면 true(호출 측이 저장·재렌더).

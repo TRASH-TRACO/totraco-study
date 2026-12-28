@@ -50,6 +50,7 @@ async function init(){
   await loadDayNotes();
   await loadRetries();
   await loadRetryDone();
+  await loadDoing();
   await loadWeights();
   await loadTodos();
   // ── 불완전 로드 감지 ──────────────────────

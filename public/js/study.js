@@ -5,11 +5,18 @@ function makeChip(subj,ci,type,num,day,cls){
   const el=document.createElement('div');
   el.className='chip '+(cls||CC[type]||'si');
   if(dn(subj,ci,type,num))el.classList.add('done');
+  else if(isDoing(subj,ci,type,num))el.classList.add('doing');
   el.dataset.subj=subj;el.dataset.ci=ci;el.dataset.type=type;el.dataset.num=num;
   const w=weightOf(subj,ci,type,num);
+  const dnote=!dn(subj,ci,type,num)?doingNote(subj,ci,type,num):'';
   el.innerHTML=num+'번'+(w>1?'<sup class="chip-w" title="물음이 많아 분량 '+w+'문제로 칩니다">×'+w+'</sup>':'')
-    +(day?'<sup class="chip-day">'+day+'일</sup>':'');
+    +(day?'<sup class="chip-day">'+day+'일</sup>':'')
+    +(dnote?'<span class="chip-doing">'+escapeHtml(dnote)+'</span>':'');
   setChipTitle(el,subj,ci,type,num);
+  if(el.classList.contains('doing')){
+    const t=el.getAttribute('title');
+    el.setAttribute('title','진행중'+(dnote?' — '+dnote:'')+(t?'\n'+t:''));
+  }
   const cst=document.createElement('div');cst.className='cst';
   cst.textContent='✓';
   el.appendChild(cst);
@@ -31,7 +38,9 @@ function setChipTitle(el,subj,ci,type,num){
   else el.removeAttribute('title');
 }
 function refreshChip(el,subj,ci,type,num){
-  el.classList.toggle('done',dn(subj,ci,type,num));
+  const done=dn(subj,ci,type,num);
+  el.classList.toggle('done',done);
+  el.classList.toggle('doing',!done&&isDoing(subj,ci,type,num));
   const cst=el.querySelector('.cst');
   if(cst){cst.style.display=dn(subj,ci,type,num)?'flex':'none';}
   setChipTitle(el,subj,ci,type,num);
@@ -87,6 +96,19 @@ function openProbMenu(anchorEl,subj,ci,type,num,ctxDay,probDay){
     if(reflow){ refresh(); }
     else { buildMaps();buildDG();refreshStudyView();updateProgress(); }
   }});
+  if(!done){
+    // 물음이 여러 개라 한 번에 못 끝낸 문제 — 어디까지 했는지 남겨 둔다
+    const doing=isDoing(subj,ci,type,num), note=doingNote(subj,ci,type,num);
+    items.push({icon:'⏳',label:doing?'진행중 해제':'진행중으로 표시',onClick:()=>{
+      setDoing(subj,ci,type,num,doing?null:true); refreshStudyView();
+    }});
+    items.push({icon:'✏️',label:note?'메모 고치기 — '+note:'어디까지 했는지 적기',onClick:()=>{
+      const v=(prompt('어디까지 풀었나요?\n예) (2)까지  ·  (1)(3) 남음',note)||'').trim();
+      if(v===''&&note===''){ return; }
+      setDoing(subj,ci,type,num,v||(doing?true:null));
+      refreshStudyView();
+    }});
+  }
   if(done){
     items.push({icon:wrong?'⬜':'🔴',label:wrong?'오답 해제':'오답으로 표시',onClick:()=>{
       toggleWrong(subj,ci,type,num);refreshStudyView();
@@ -464,12 +486,14 @@ function makeRetryUnit(r,day,cls){
   const unit=document.createElement('div');unit.className='prob-unit retry-unit';
   if(isWrong(r.subj,r.ci,r.type,r.num))unit.classList.add('wrong');
   const chip=document.createElement('div');
-  chip.className='chip retry-chip '+(cls||CC[r.type]||'si')+(r.done?' done':'');
+  chip.className='chip retry-chip '+(cls||CC[r.type]||'si')+(r.done?' done':(isDoingRid(r.rid)?' doing':''));
   chip.dataset.subj=r.subj;chip.dataset.ci=r.ci;chip.dataset.type=r.type;chip.dataset.num=r.num;
   setChipTitle(chip,r.subj,r.ci,r.type,r.num);
   const parts=normParts(r.parts);
   // 물음만 예약한 건 — 번호 옆에 꽉 찬 배지로 크게 붙인다(작은 첨자는 눈에 안 띈다)
-  chip.innerHTML=r.num+'번'+(parts?'<span class="chip-parts">'+escapeHtml(parts)+'</span>':'');
+  const rnote=!r.done?doingNoteRid(r.rid):'';
+  chip.innerHTML=r.num+'번'+(parts?'<span class="chip-parts">'+escapeHtml(parts)+'</span>':'')
+    +(rnote?'<span class="chip-doing">'+escapeHtml(rnote)+'</span>':'');
   if(parts){
     chip.classList.add('has-parts');
     const t=chip.getAttribute('title');
@@ -479,9 +503,10 @@ function makeRetryUnit(r,day,cls){
   chip.addEventListener('click',()=>{
     toggleRetryDone(r.rid);
     chip.classList.toggle('done',r.done);
+    chip.classList.toggle('doing',!r.done&&isDoingRid(r.rid));   // 해제는 toggleRetryDone이 한다
     const cntEl=document.getElementById('retry-cnt');const cur=retriesForDay(day);
     if(cntEl)cntEl.textContent=cur.filter(x=>x.done).length+' / '+cur.length;
-    refreshRetryBtn();refreshDPMeta(day);updateDBtns();
+    refreshDPMeta(day);updateDBtns();
   });
   unit.appendChild(chip);
   // 이 예약으로 할 수 있는 일도 ⋯ 하나에 모은다
@@ -511,6 +536,17 @@ function openRetryMenu(anchorEl,r,day,parts){
   items.push({icon:r.done?'↩️':'✓',label:r.done?'완료 해제':'완료로 표시',onClick:()=>{
     toggleRetryDone(r.rid); refreshStudyView(); updateDBtns();
   }});
+  if(!r.done){
+    const doing=isDoingRid(r.rid), note=doingNoteRid(r.rid);
+    items.push({icon:'⏳',label:doing?'진행중 해제':'진행중으로 표시',onClick:()=>{
+      setDoingRid(r.rid,doing?null:true); refreshStudyView();
+    }});
+    items.push({icon:'✏️',label:note?'메모 고치기 — '+note:'어디까지 했는지 적기',onClick:()=>{
+      const v=(prompt('어디까지 풀었나요?\n예) (2)까지  ·  (1)(3) 남음',note)||'').trim();
+      if(v===''&&note==='')return;
+      setDoingRid(r.rid,v||(doing?true:null)); refreshStudyView();
+    }});
+  }
   items.push({icon:wrong?'⬜':'🔴',label:wrong?'오답 해제':'오답으로 표시',onClick:()=>{
     toggleWrong(r.subj,r.ci,r.type,r.num); refreshStudyView();
   }});
@@ -536,6 +572,7 @@ function openRetryMenu(anchorEl,r,day,parts){
   }});
   items.push({sep:true});
   items.push({icon:'🗑',label:'이 예약 지우기',cls:'danger',onClick:async()=>{
+    setDoingRid(r.rid,null);
     unscheduleRetryByRid(r.rid); await refresh();
   }});
   openPopMenu(anchorEl,items);
@@ -573,7 +610,9 @@ function dpMetaText(day){
   const totalN=ps.length+rs.length;
   const load=ps.reduce((a,p)=>a+weightOf(p.subj,p.ci,p.type,p.num),0)
             +rs.reduce((a,r)=>a+weightOf(r.subj,r.ci,r.type,r.num),0);
-  return totalN+'문제 · '+dk+'개 완료'+(load>totalN?' · 분량 '+load:'');
+  const doingN=ps.filter(p=>!dn(p.subj,p.ci,p.type,p.num)&&isDoing(p.subj,p.ci,p.type,p.num)).length
+              +rs.filter(r=>!r.done&&isDoingRid(r.rid)).length;
+  return totalN+'문제 · '+dk+'개 완료'+(doingN?' · '+doingN+'개 진행중':'')+(load>totalN?' · 분량 '+load:'');
 }
 function refreshDPMeta(day){
   if(day==null)return;
@@ -670,7 +709,7 @@ function addChapRow(con,ch,ci,subj){
         // 장별 뷰에서는 칩에 일차를 같이 보여준다(어느 일차 문제인지 알아야 하니까)
         if(p[1]>=1&&p[1]!==POSTPONE_DAY&&!chip.querySelector('.chip-day')){
           const sup=document.createElement('sup');sup.className='chip-day';sup.textContent=p[1]+'일';
-          chip.insertBefore(sup,chip.querySelector('.cst'));
+          chip.insertBefore(sup,chip.querySelector('.chip-doing')||chip.querySelector('.cst'));
         }
         chip.addEventListener('click',()=>setTimeout(()=>updateProgress(),0));
       }
