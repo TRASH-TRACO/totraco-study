@@ -215,6 +215,53 @@ const COL_PRESETS = [
 let subjEditRows = [];
 
 // ══════════════════════════════════════════
+// 팝오버 메뉴 (공용)
+// ══════════════════════════════════════════
+// 줄마다 버튼을 늘어놓는 대신 ⋯ 하나에 모아 두고 눌렀을 때만 띄운다.
+// items: [{label, icon, cls, title, onClick} | {sep:true} | {head:'...'}]
+let _popMenuEl=null;
+function closePopMenu(){
+  if(_popMenuEl){ _popMenuEl.remove(); _popMenuEl=null; }
+  document.removeEventListener('pointerdown',_popMenuOutside,true);
+  document.removeEventListener('keydown',_popMenuEsc,true);
+  window.removeEventListener('scroll',closePopMenu,true);
+  window.removeEventListener('resize',closePopMenu);
+}
+function _popMenuOutside(e){ if(_popMenuEl&&!_popMenuEl.contains(e.target))closePopMenu(); }
+function _popMenuEsc(e){ if(e.key==='Escape')closePopMenu(); }
+function openPopMenu(anchorEl,items){
+  closePopMenu();
+  if(!anchorEl||!items||!items.length)return;
+  const menu=document.createElement('div');menu.className='pop-menu';menu.setAttribute('role','menu');
+  items.forEach(it=>{
+    if(!it)return;
+    if(it.sep){ const d=document.createElement('div');d.className='pm-sep';menu.appendChild(d);return; }
+    if(it.head){ const h=document.createElement('div');h.className='pm-head';h.textContent=it.head;menu.appendChild(h);return; }
+    const b=document.createElement('button');b.type='button';b.className='pm-item'+(it.cls?' '+it.cls:'');
+    if(it.title)b.title=it.title;
+    const ic=document.createElement('span');ic.className='pm-ic';ic.textContent=it.icon||'';
+    const tx=document.createElement('span');tx.textContent=it.label;
+    b.appendChild(ic);b.appendChild(tx);
+    b.onclick=()=>{ closePopMenu(); it.onClick&&it.onClick(); };
+    menu.appendChild(b);
+  });
+  document.body.appendChild(menu);
+  const r=anchorEl.getBoundingClientRect();
+  const w=menu.offsetWidth||180,h=menu.offsetHeight||100;
+  let left=Math.min(Math.max(8,r.right-w),window.innerWidth-w-8);
+  let top=r.bottom+6;
+  if(top+h>window.innerHeight-8)top=Math.max(8,r.top-h-6);
+  menu.style.left=left+'px';menu.style.top=top+'px';
+  _popMenuEl=menu;
+  setTimeout(()=>{
+    document.addEventListener('pointerdown',_popMenuOutside,true);
+    document.addEventListener('keydown',_popMenuEsc,true);
+    window.addEventListener('scroll',closePopMenu,true);
+    window.addEventListener('resize',closePopMenu);
+  },0);
+}
+
+// ══════════════════════════════════════════
 // 데이터
 // ══════════════════════════════════════════
 let DATA={},DEFAULTS={};

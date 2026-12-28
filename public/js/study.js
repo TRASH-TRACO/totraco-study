@@ -24,7 +24,7 @@ function makeChip(subj,ci,type,num,day,cls){
   });
   return el;
 }
-/** 칩 툴팁 — 마지막으로 푼 날짜. 데스크톱 hover용이고, 모바일에선 아래 pu-last가 대신 보여준다. */
+/** 칩 툴팁 — 마지막으로 푼 날짜(⋯ 메뉴 머리에도 같이 나온다) */
 function setChipTitle(el,subj,ci,type,num){
   const label=lastSolvedLabel(subj,ci,type,num);
   if(label) el.title='최근 푼 날짜: '+label;
@@ -35,13 +35,8 @@ function refreshChip(el,subj,ci,type,num){
   const cst=el.querySelector('.cst');
   if(cst){cst.style.display=dn(subj,ci,type,num)?'flex':'none';}
   setChipTitle(el,subj,ci,type,num);
-  // 같은 묶음의 '최근 푼 날짜' 표시도 함께 갱신
-  const unit=el.closest('.prob-unit');
-  const last=unit&&unit.querySelector('.pu-last');
-  if(last){ const l=lastSolvedLabel(subj,ci,type,num); last.textContent=l?'최근 '+l:''; }
 }
-// 일차 패널용 — 칩 + (완료 시 노출되는) [오답][다시풀기] 버튼 묶음.
-// 버튼 노출은 CSS 형제 선택자(.chip.done ~ .pu-actions)로 처리해 완료 토글에 자동 반응한다.
+// 일차 패널·장별 뷰 공용 — 칩 + ⋯(팝오버 메뉴).
 /** 문제를 건드린 뒤 지금 보고 있는 화면(일차별/장별)을 다시 그린다 */
 function refreshStudyView(){
   if(curView==='chap')renderChaps();
@@ -55,66 +50,71 @@ function makeProbUnit(subj,ci,type,num,cls){
   const unit=document.createElement('div');unit.className='prob-unit';
   if(isWrong(subj,ci,type,num))unit.classList.add('wrong');
   unit.appendChild(makeChip(subj,ci,type,num,null,cls));
-  const act=document.createElement('div');act.className='pu-actions';
-  // 최근 푼 날짜 — 완료된 문제에서만 보인다(오답·다시풀기 버튼과 같은 조건, CSS로 처리)
-  const lastEl=document.createElement('span');lastEl.className='pu-last';
-  const lastLabel=lastSolvedLabel(subj,ci,type,num);
-  lastEl.textContent=lastLabel?'최근 '+lastLabel:'';
-  const wb=document.createElement('button');wb.type='button';
-  wb.className='pu-btn pu-wrong'+(isWrong(subj,ci,type,num)?' on':'');wb.textContent='오답';
-  wb.onclick=e=>{e.stopPropagation();toggleWrong(subj,ci,type,num);const on=isWrong(subj,ci,type,num);wb.classList.toggle('on',on);unit.classList.toggle('wrong',on);};
-  act.appendChild(wb);
-  // 다시풀기 — 완료 버킷(일차 0) 포함 어디서든 가능. 버킷이면 현재 진행 위치+7로 예약된다.
-  const rb=document.createElement('button');rb.type='button';
-  rb.className='pu-btn pu-retry'+(isRetryScheduled(subj,ci,type,num)?' on':'');
-  rb.textContent=isRetryScheduled(subj,ci,type,num)?'예약됨':'다시풀기';
-  rb.onclick=async e=>{
-    e.stopPropagation();
-    if(isRetryScheduled(subj,ci,type,num))unscheduleRetry(subj,ci,type,num);
-    else scheduleRetry(subj,ci,type,num,ctxDay);
-    await saveRetries();await saveAllSubjData();
-    buildMaps();buildDG();refreshStudyView();updateProgress();
-  };
-  act.appendChild(rb);
-  // 물음만 다시풀기 — 한 문제에서 특정 물음만 따로 예약한다(같은 문제에 여러 개 가능)
-  const pb2=document.createElement('button');pb2.type='button';
-  pb2.className='pu-btn pu-part';pb2.textContent='물음＋';pb2.title='특정 물음만 다시 풀기';
-  pb2.onclick=async e=>{
-    e.stopPropagation();
-    const parts=(prompt('어느 물음만 다시 풀까요?\n예) (2)  또는  (2), (4)')||'').trim();
-    if(!parts)return;
-    if(isRetryScheduled(subj,ci,type,num,parts)){ showToast('이미 예약된 물음이에요'); return; }
-    scheduleRetry(subj,ci,type,num,ctxDay,parts);
-    await saveRetries();await saveAllSubjData();
-    buildMaps();buildDG();refreshStudyView();updateProgress();
-    showToast('🔁 '+num+'번 '+parts+' 다시풀기 예약');
-  };
-  act.appendChild(pb2);
-  // 푼 날짜 고치기 — 체크를 하루 늦게 눌렀을 때 기록을 옮긴다
-  const db=document.createElement('button');db.type='button';
-  db.className='pu-btn pu-date';db.textContent='날짜';db.title='푼 날짜 고치기';
-  db.onclick=e=>{
-    e.stopPropagation();
-    openSolveDateFor(db,subj,ci,type,num,()=>{
-      const l=lastSolvedLabel(subj,ci,type,num);
-      lastEl.textContent=l?'최근 '+l:'';
-      setChipTitle(unit.querySelector('.chip'),subj,ci,type,num);
+  // 문제에 할 수 있는 일은 ⋯ 하나에 모은다 — 칩 옆에 버튼을 늘어놓으면 줄이 금방 넘친다.
+  const mb=document.createElement('button');mb.type='button';mb.className='pu-more';
+  mb.textContent='⋯';mb.title='이 문제로 할 일';
+  mb.setAttribute('aria-haspopup','menu');
+  mb.onclick=e=>{ e.stopPropagation(); openProbMenu(mb,subj,ci,type,num,ctxDay,probDay); };
+  unit.appendChild(mb);
+  // 칩을 길게 누르거나 오른쪽 클릭해도 같은 메뉴가 열린다
+  const chip=unit.querySelector('.chip');
+  if(chip){
+    chip.oncontextmenu=e=>{ e.preventDefault(); openProbMenu(mb,subj,ci,type,num,ctxDay,probDay); };
+    let lp=null;
+    chip.addEventListener('pointerdown',e=>{
+      if(e.pointerType!=='touch')return;
+      lp=setTimeout(()=>{ lp=null; openProbMenu(mb,subj,ci,type,num,ctxDay,probDay); },550);
     });
-  };
-  act.appendChild(db);
-  // 미루기(정규 일차·미완료) / 되돌리기(미뤄둔 문제 버킷)
-  if(probDay===POSTPONE_DAY){
-    const ub=document.createElement('button');ub.type='button';ub.className='pu-btn pu-unpostpone';ub.textContent='되돌리기';
-    ub.onclick=e=>{e.stopPropagation();unpostponeProblem(subj,ci,type,num);};
-    act.appendChild(ub);
-  } else if(ctxDay>=1){
-    const pb=document.createElement('button');pb.type='button';pb.className='pu-btn pu-postpone';pb.textContent='미루기';
-    pb.onclick=e=>{e.stopPropagation();postponeProblem(subj,ci,type,num);};
-    act.appendChild(pb);
+    ['pointerup','pointercancel','pointerleave','pointermove'].forEach(ev=>
+      chip.addEventListener(ev,()=>{ if(lp){clearTimeout(lp);lp=null;} }));
   }
-  act.appendChild(lastEl);
-  unit.appendChild(act);
   return unit;
+}
+/** 문제 하나로 할 수 있는 일 — 오답·다시풀기·물음＋·날짜·미루기 */
+function openProbMenu(anchorEl,subj,ci,type,num,ctxDay,probDay){
+  const done=dn(subj,ci,type,num);
+  const wrong=isWrong(subj,ci,type,num);
+  const booked=isRetryScheduled(subj,ci,type,num);
+  const last=lastSolvedLabel(subj,ci,type,num);
+  const refresh=async()=>{ await saveRetries();await saveAllSubjData();buildMaps();buildDG();refreshStudyView();updateProgress(); };
+  const items=[];
+  items.push({head:num+'번'+(last?' · 최근 '+last:'')});
+  items.push({icon:done?'↩️':'✓',label:done?'완료 해제':'완료로 표시',onClick:()=>{
+    S[gk(subj,ci,type,num)]=!done;
+    recordSolve(subj,ci,type,num,!done);
+    const reflow=done&&clearRetryAndWrong(subj,ci,type,num);   // 완료 해제 시 오답·다시풀기도 해제
+    saveState();saveLog();
+    if(reflow){ refresh(); }
+    else { buildMaps();buildDG();refreshStudyView();updateProgress(); }
+  }});
+  if(done){
+    items.push({icon:wrong?'⬜':'🔴',label:wrong?'오답 해제':'오답으로 표시',onClick:()=>{
+      toggleWrong(subj,ci,type,num);refreshStudyView();
+    }});
+    items.push({icon:'🔁',label:booked?'다시풀기 예약 취소':'다시풀기 예약',onClick:async()=>{
+      if(booked)unscheduleRetry(subj,ci,type,num); else scheduleRetry(subj,ci,type,num,ctxDay);
+      await refresh();
+    }});
+    items.push({icon:'🔂',label:'물음만 다시풀기',onClick:async()=>{
+      const parts=(prompt('어느 물음만 다시 풀까요?\n예) (2)  또는  (2), (4)')||'').trim();
+      if(!parts)return;
+      if(isRetryScheduled(subj,ci,type,num,parts)){ showToast('이미 예약된 물음이에요'); return; }
+      scheduleRetry(subj,ci,type,num,ctxDay,parts);
+      await refresh();
+      showToast('🔁 '+num+'번 '+parts+' 다시풀기 예약');
+    }});
+    items.push({icon:'📅',label:'푼 날짜 고치기',onClick:()=>{
+      openSolveDateFor(anchorEl,subj,ci,type,num,()=>{ refreshStudyView();updateProgress(); });
+    }});
+  }
+  if(probDay===POSTPONE_DAY){
+    items.push({sep:true});
+    items.push({icon:'↩',label:'미뤄둔 문제에서 되돌리기',onClick:()=>unpostponeProblem(subj,ci,type,num)});
+  }else if(ctxDay>=1&&!done){
+    items.push({sep:true});
+    items.push({icon:'⏸',label:'미뤄두기',onClick:()=>postponeProblem(subj,ci,type,num)});
+  }
+  openPopMenu(anchorEl,items);
 }
 // 미루기 — 문제를 '미뤄둔 문제' 버킷(맨 뒤)으로. 원래 일차는 p[3]에 보관(되돌리기용).
 async function postponeProblem(subj,ci,type,num){
@@ -484,56 +484,61 @@ function makeRetryUnit(r,day,cls){
     refreshRetryBtn();refreshDPMeta(day);updateDBtns();
   });
   unit.appendChild(chip);
-  const act=document.createElement('div');act.className='pu-actions';
-  // 오답 — 정규 문제와 같은 표시(문제 단위)
-  const wb=document.createElement('button');wb.type='button';
-  wb.className='pu-btn pu-wrong'+(isWrong(r.subj,r.ci,r.type,r.num)?' on':'');wb.textContent='오답';
-  wb.onclick=e=>{e.stopPropagation();toggleWrong(r.subj,r.ci,r.type,r.num);const on=isWrong(r.subj,r.ci,r.type,r.num);wb.classList.toggle('on',on);unit.classList.toggle('wrong',on);};
-  act.appendChild(wb);
-  // 다시풀기 — 예약분을 풀고 또 틀렸을 때 같은 조건(물음 포함)으로 한 번 더 예약한다
-  const rb=document.createElement('button');rb.type='button';rb.className='pu-btn pu-retry';
-  // 이 항목 자신은 빼고 본다 — 자기 예약 때문에 늘 '예약됨'으로 보이면 다시 예약할 수가 없다
-  const pending=()=>RETRIES.some(x=>x.rid!==r.rid&&!x.done&&x.subj===r.subj&&x.ci===r.ci&&x.type===r.type&&x.num===r.num&&normParts(x.parts)===parts);
-  function refreshRetryBtn(){
-    const on=pending();
-    rb.classList.toggle('on',on);
-    rb.textContent=on?'예약됨':'다시풀기';
-    rb.title=on?'예약 취소':'또 틀렸으면 '+RETRY_OFFSET+'일 뒤에 한 번 더';
+  // 이 예약으로 할 수 있는 일도 ⋯ 하나에 모은다
+  const mb=document.createElement('button');mb.type='button';mb.className='pu-more';
+  mb.textContent='⋯';mb.title='이 예약으로 할 일';
+  mb.setAttribute('aria-haspopup','menu');
+  mb.onclick=e=>{ e.stopPropagation(); openRetryMenu(mb,r,day,parts); };
+  unit.appendChild(mb);
+  chip.oncontextmenu=e=>{ e.preventDefault(); openRetryMenu(mb,r,day,parts); };
+  let lp=null;
+  chip.addEventListener('pointerdown',e=>{
+    if(e.pointerType!=='touch')return;
+    lp=setTimeout(()=>{ lp=null; openRetryMenu(mb,r,day,parts); },550);
+  });
+  ['pointerup','pointercancel','pointerleave','pointermove'].forEach(ev=>
+    chip.addEventListener(ev,()=>{ if(lp){clearTimeout(lp);lp=null;} }));
+  return unit;
+}
+/** 다시풀기 예약 하나로 할 수 있는 일 */
+function openRetryMenu(anchorEl,r,day,parts){
+  const wrong=isWrong(r.subj,r.ci,r.type,r.num);
+  // 이 항목 자신은 빼고 본다 — 자기 예약 때문에 늘 '예약됨'이면 다시 예약할 수가 없다
+  const pending=RETRIES.some(x=>x.rid!==r.rid&&!x.done&&x.subj===r.subj&&x.ci===r.ci&&x.type===r.type&&x.num===r.num&&normParts(x.parts)===parts);
+  const refresh=async()=>{ await saveRetries();await saveAllSubjData();buildMaps();buildDG();refreshStudyView();updateProgress(); };
+  const items=[];
+  items.push({head:'다시풀기 · '+retryLabel(r)});
+  items.push({icon:r.done?'↩️':'✓',label:r.done?'완료 해제':'완료로 표시',onClick:()=>{
+    toggleRetryDone(r.rid); refreshStudyView(); updateDBtns();
+  }});
+  items.push({icon:wrong?'⬜':'🔴',label:wrong?'오답 해제':'오답으로 표시',onClick:()=>{
+    toggleWrong(r.subj,r.ci,r.type,r.num); refreshStudyView();
+  }});
+  // 또 한 번 예약 — 풀어 본 뒤에야 뜻이 있다(아직 안 푼 예약을 또 잡으면 중복이다)
+  if(pending){
+    items.push({icon:'🔁',label:'다음 예약 취소',onClick:async()=>{
+      unscheduleRetry(r.subj,r.ci,r.type,r.num,parts); await refresh();
+    }});
+  }else if(r.done){
+    items.push({icon:'🔁',label:'또 틀렸으면 '+RETRY_OFFSET+'일 뒤 한 번 더',onClick:async()=>{
+      scheduleRetry(r.subj,r.ci,r.type,r.num,day,parts);
+      await refresh();
+      showToast('🔁 '+(day+RETRY_OFFSET)+'일차에 다시 예약');
+    }});
   }
-  refreshRetryBtn();
-  rb.onclick=async e=>{
-    e.stopPropagation();
-    if(pending())unscheduleRetry(r.subj,r.ci,r.type,r.num,parts);
-    else{ scheduleRetry(r.subj,r.ci,r.type,r.num,day,parts); showToast('🔁 '+(day+RETRY_OFFSET)+'일차에 다시 예약'); }
-    await saveRetries();await saveAllSubjData();
-    buildMaps();buildDG();renderDP(curDay);updateProgress();
-  };
-  act.appendChild(rb);
-  // 물음만 다시풀기 — 이번엔 특정 물음만 또 틀렸을 때
-  const pb=document.createElement('button');pb.type='button';
-  pb.className='pu-btn pu-part';pb.textContent='물음＋';pb.title='특정 물음만 다시 풀기';
-  pb.onclick=async e=>{
-    e.stopPropagation();
+  items.push({icon:'🔂',label:'물음만 다시풀기',onClick:async()=>{
     const v=(prompt('어느 물음만 다시 풀까요?\n예) (2)  또는  (2), (4)',parts)||'').trim();
     if(!v)return;
     if(isRetryScheduled(r.subj,r.ci,r.type,r.num,v)){ showToast('이미 예약된 물음이에요'); return; }
     scheduleRetry(r.subj,r.ci,r.type,r.num,day,v);
-    await saveRetries();await saveAllSubjData();
-    buildMaps();buildDG();renderDP(curDay);updateProgress();
+    await refresh();
     showToast('🔁 '+r.num+'번 '+v+' 다시풀기 예약');
-  };
-  act.appendChild(pb);
-  // 개별 해제 — 물음 예약이 여러 개면 문제 쪽 '예약됨' 버튼으로는 특정 건만 못 지운다
-  const xb=document.createElement('button');xb.type='button';xb.className='retry-x';
-  xb.textContent='×';xb.title=retryLabel(r)+' 예약 지우기';
-  xb.onclick=async e=>{
-    e.stopPropagation();
-    unscheduleRetryByRid(r.rid);
-    await saveRetries();await saveAllSubjData();
-    buildMaps();buildDG();renderDP(curDay);updateProgress();
-  };
-  act.appendChild(xb);unit.appendChild(act);
-  return unit;
+  }});
+  items.push({sep:true});
+  items.push({icon:'🗑',label:'이 예약 지우기',cls:'danger',onClick:async()=>{
+    unscheduleRetryByRid(r.rid); await refresh();
+  }});
+  openPopMenu(anchorEl,items);
 }
 function renderDPChunks(body,sp,subj){
     const byCI={},order=[];

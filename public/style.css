@@ -204,19 +204,22 @@ select option{background:var(--bg);color:var(--text);}
 .ss-tip{font-size:10px;color:var(--text3);line-height:1.7;margin-bottom:6px;}
 .ss-tip b{color:var(--text2);font-family:var(--font-mono);font-weight:600;}
 
-/* ── 다시 풀기(재수강) — 완료 시 칩 옆에 오답/다시풀기 버튼 ── */
-.prob-unit{display:inline-flex;align-items:center;gap:4px;}
-.pu-actions{display:inline-flex;gap:3px;align-items:center;}
-/* 오답·다시풀기: 완료된 칩에서만 노출 */
-.pu-wrong,.pu-retry{display:none;}
-.prob-unit .chip.done ~ .pu-actions .pu-wrong,
-.prob-unit .chip.done ~ .pu-actions .pu-retry{display:inline-flex;}
-/* 미루기: 미완료 칩에서만 (완료되면 숨김) */
-.prob-unit .chip.done ~ .pu-actions .pu-postpone{display:none;}
+/* ── 문제 묶음 — 칩 + ⋯(할 수 있는 일은 팝오버 메뉴로) ── */
+.prob-unit{display:inline-flex;align-items:center;gap:1px;}
+.pu-more{border:none;background:transparent;color:var(--text3);cursor:pointer;
+  font-size:13px;line-height:1;padding:3px 4px;border-radius:var(--r2);
+  font-family:inherit;flex:none;opacity:.5;transition:all .12s;touch-action:manipulation;}
+.pu-more:hover{background:var(--bg3);color:var(--text2);opacity:1;}
+.prob-unit.wrong .pu-more{color:var(--fin);opacity:.8;}
+/* 마우스가 있는 화면에선 묶음 위에 올렸을 때만 진하게 */
+@media (hover:hover) and (pointer:fine){
+  .pu-more{opacity:.25;}
+  .prob-unit:hover .pu-more{opacity:1;}
+}
 .pu-btn{font-size:10px;font-weight:600;padding:3px 7px;border-radius:var(--r2);border:1px solid var(--border2);
   background:var(--bg);color:var(--text3);cursor:pointer;font-family:inherit;white-space:nowrap;transition:all .12s;line-height:1;}
 .pu-btn:hover{border-color:var(--text3);color:var(--text2);}
-.pu-wrong.on{background:var(--fin-bg);border-color:var(--fin-border);color:var(--fin);}
+/* 오답노트의 '예약됨' 표시 */
 .pu-retry.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent);}
 .pu-postpone{border-style:dashed;}
 .pu-postpone:hover{border-color:var(--gib);color:var(--gib);}
@@ -720,16 +723,21 @@ label.fbtn{cursor:pointer;}
 .todo-more{border:none;background:transparent;color:var(--text3);cursor:pointer;font-size:16px;line-height:1;
   padding:2px 6px;border-radius:var(--r2);touch-action:manipulation;font-family:inherit;flex:none;}
 .todo-more:hover{background:var(--bg3);color:var(--text2);}
-.todo-menu{position:fixed;z-index:500;min-width:172px;background:var(--bg);border:1px solid var(--border2);
-  border-radius:var(--r);box-shadow:0 10px 30px rgba(0,0,0,.16);padding:5px;}
-.tm-item{display:flex;align-items:center;gap:9px;width:100%;border:none;background:transparent;
+/* 공용 팝오버 메뉴 — 할 일 줄과 학습 문제 칩이 같이 쓴다 */
+.pop-menu{position:fixed;z-index:500;min-width:176px;max-width:min(260px,calc(100vw - 16px));
+  background:var(--bg);border:1px solid var(--border2);border-radius:var(--r);
+  box-shadow:0 10px 30px rgba(0,0,0,.16);padding:5px;}
+.pm-head{font-size:10px;font-weight:700;color:var(--text3);font-family:var(--font-mono);
+  padding:6px 10px 5px;border-bottom:1px solid var(--border);margin-bottom:4px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.pm-item{display:flex;align-items:center;gap:9px;width:100%;border:none;background:transparent;
   color:var(--text);font-family:inherit;font-size:13px;text-align:left;padding:8px 10px;border-radius:var(--r2);
   cursor:pointer;touch-action:manipulation;white-space:nowrap;}
-.tm-item:hover{background:var(--bg2);}
-.tm-item.danger{color:var(--red);}
-.tm-item.danger:hover{background:var(--fin-bg);}
-.tm-ic{width:16px;text-align:center;font-size:12px;flex:none;}
-.tm-sep{height:1px;background:var(--border);margin:4px 2px;}
+.pm-item:hover{background:var(--bg2);}
+.pm-item.danger{color:var(--red);}
+.pm-item.danger:hover{background:var(--fin-bg);}
+.pm-ic{width:16px;text-align:center;font-size:12px;flex:none;}
+.pm-sep{height:1px;background:var(--border);margin:4px 2px;}
 
 /* 반복(루틴) */
 .todo-rep{border:none;background:transparent;cursor:pointer;font-size:12px;line-height:1;
@@ -865,16 +873,9 @@ body.todo-dragging,body.todo-dragging *{user-select:none !important;-webkit-user
 .wrong-item .chip{cursor:default;}
 .wrong-item .chip:hover{filter:none;transform:none;box-shadow:none;}
 
-/* 최근 푼 날짜 — 일차 패널은 완료된 문제에서만(오답·다시풀기 버튼과 같은 조건) */
-.pu-last{display:none;font-size:10px;color:var(--text3);font-family:var(--font-mono);white-space:nowrap;margin-left:2px;}
-.prob-unit .chip.done ~ .pu-actions .pu-last:not(:empty){display:inline;}
 /* 오답노트는 자리가 넉넉하니 글씨로 보여준다 */
 .wrong-last{flex-basis:100%;font-size:10px;color:var(--text3);font-family:var(--font-mono);margin-top:2px;}
 
-/* 물음만 다시풀기 — 완료된 문제에서만 노출(오답·다시풀기와 같은 조건) */
-.pu-date{display:none;}
-.prob-unit .chip.done ~ .pu-actions .pu-date{display:inline-flex;}
-.pu-date:hover{border-color:var(--accent);color:var(--accent);}
 /* 푼 날짜 고치기 팝오버 */
 .sde-pop{position:fixed;z-index:400;min-width:250px;background:var(--bg);border:1px solid var(--border2);
   border-radius:var(--r);box-shadow:0 10px 30px rgba(0,0,0,.18);padding:12px;}
@@ -894,10 +895,3 @@ body.todo-dragging,body.todo-dragging *{user-select:none !important;-webkit-user
 .cal-edit-hint{font-size:10px;color:var(--text3);padding:0 2px 8px;}
 .cal-chip-edit{cursor:pointer;}
 .cal-chip-edit:hover{border-width:2px;filter:brightness(.97);}
-.pu-part{display:none;}
-.prob-unit .chip.done ~ .pu-actions .pu-part{display:inline-flex;}
-.pu-part:hover{border-color:var(--accent);color:var(--accent);}
-/* '다시 풀기' 목록의 개별 취소 — 물음 예약이 여러 개일 때 건별로 지운다 */
-.retry-x{border:none;background:transparent;color:var(--text3);font-size:14px;line-height:1;
-  cursor:pointer;padding:2px 4px;border-radius:var(--r2);font-family:inherit;}
-.retry-x:hover{background:var(--bg3);color:var(--red);}
