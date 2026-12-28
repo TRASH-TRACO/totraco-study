@@ -716,6 +716,14 @@ label.fbtn{cursor:pointer;}
   .cal-ch-nm{min-width:0;}
 }
 
+/* 반복(루틴) */
+.todo-rep{border:none;background:transparent;cursor:pointer;font-size:12px;line-height:1;
+  padding:3px 4px;border-radius:var(--r2);filter:grayscale(1);opacity:.45;
+  transition:all .12s;touch-action:manipulation;font-family:inherit;}
+.todo-rep.on{filter:none;opacity:1;background:var(--accent-bg);}
+.todo-item.rep .todo-text::after{content:'반복';margin-left:6px;font-size:9px;font-weight:700;
+  color:var(--accent);background:var(--accent-bg);border-radius:999px;padding:1px 6px;vertical-align:2px;}
+
 /* 구분선 — 목록을 눈으로 나누는 줄 */
 .todo-item.todo-sep{background:transparent;border:none;padding:2px 12px;margin-bottom:2px;min-height:26px;}
 .todo-item.todo-sep:hover{border:none;}

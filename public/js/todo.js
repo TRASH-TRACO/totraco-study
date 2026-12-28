@@ -97,11 +97,25 @@ function updateTodo(id,text){
   if(it.text===t)return false;
   it.text=t;saveTodos();return true;
 }
+/** 반복(루틴) 켜고 끄기 — 완료해도 같은 할 일이 그 자리에 다시 생긴다 */
+function toggleTodoRepeat(id){
+  const it=TODOS.find(x=>x.id===id); if(!it||isSep(it))return;
+  if(it.rep)delete it.rep; else it.rep=true;
+  saveTodos();
+}
 function toggleTodo(id){
   const it=TODOS.find(x=>x.id===id); if(!it)return;
   it.done=!it.done;
-  if(it.done)it.doneAt=todayStr();
-  else { delete it.doneAt; it.ord=nextTodoOrd(); }   // 다시 할 일로 올라오면 맨 아래에
+  if(it.done){
+    it.doneAt=todayStr();
+    if(it.rep){
+      // 반복이면 완료한 건 '한 기록'으로 남기고, 같은 할 일을 같은 자리에 새로 만든다.
+      // 기록에서는 반복 표시를 떼어 둔다 — 그 줄을 다시 체크해도 또 생기지 않게.
+      delete it.rep;
+      TODOS.push({id:newTodoId(),text:it.text,done:false,created:todayStr(),
+                  ord:(typeof it.ord==='number'?it.ord:nextTodoOrd()),rep:true});
+    }
+  }else{ delete it.doneAt; it.ord=nextTodoOrd(); }   // 다시 할 일로 올라오면 맨 아래에
   saveTodos();
 }
 function removeTodo(id){
@@ -311,7 +325,7 @@ function renderTodos(){
   list.forEach(t=>{
     if(isSep(t)){ body.appendChild(makeSepRow(t)); return; }
     const row=document.createElement('div');
-    row.className='todo-item'+(t.done?' done':'');
+    row.className='todo-item'+(t.done?' done':'')+(t.rep&&!t.done?' rep':'');
     row.dataset.id=t.id;
 
     // 완료 체크
@@ -365,6 +379,16 @@ function renderTodos(){
       if(t.done&&t.doneAt){
         const d=document.createElement('span');d.className='todo-date';d.textContent=fmtSolvedDate(t.doneAt);
         row.appendChild(d);
+      }
+      // 반복(루틴) — 완료해도 같은 할 일이 다시 생긴다. 지울 때까지 계속.
+      if(!t.done){
+        const rb=document.createElement('button');rb.type='button';
+        rb.className='todo-rep'+(t.rep?' on':' todo-act');
+        rb.textContent='🔁';
+        rb.title=t.rep?'반복 중 — 완료하면 같은 할 일이 다시 생겨요 (눌러서 끄기)'
+                      :'반복으로 바꾸기 — 완료해도 같은 할 일이 다시 생겨요';
+        rb.onclick=()=>{ toggleTodoRepeat(t.id); renderTodos(); };
+        row.appendChild(rb);
       }
       const eb=document.createElement('button');eb.type='button';eb.className='pu-btn todo-act';
       eb.textContent='수정';eb.onclick=()=>startEditTodo(t.id);
