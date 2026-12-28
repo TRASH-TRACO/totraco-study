@@ -19,7 +19,7 @@ function makeChip(subj,ci,type,num,day,cls){
     recordSolve(subj,ci,type,num,done);
     const reflow=!done && clearRetryAndWrong(subj,ci,type,num);   // 완료 해제 시 오답·다시풀기도 해제
     saveState();saveLog();
-    if(reflow){ await saveRetries();await saveAllSubjData();buildMaps();buildDG();renderDP(curDay);updateProgress(); }
+    if(reflow){ await saveRetries();await saveAllSubjData();buildMaps();buildDG();refreshStudyView();updateProgress(); }
     else { refreshChip(el,subj,ci,type,num);refreshDPMeta(curDay);updateProgress();updateDBtns(); }
   });
   return el;
@@ -42,7 +42,16 @@ function refreshChip(el,subj,ci,type,num){
 }
 // 일차 패널용 — 칩 + (완료 시 노출되는) [오답][다시풀기] 버튼 묶음.
 // 버튼 노출은 CSS 형제 선택자(.chip.done ~ .pu-actions)로 처리해 완료 토글에 자동 반응한다.
+/** 문제를 건드린 뒤 지금 보고 있는 화면(일차별/장별)을 다시 그린다 */
+function refreshStudyView(){
+  if(curView==='chap')renderChaps();
+  else renderDP(curDay);
+}
 function makeProbUnit(subj,ci,type,num,cls){
+  // 일차 패널에서는 열어 둔 일차가, 장별 뷰에서는 그 문제 자신의 일차가 기준이 된다.
+  const _p=findProb(subj,ci,type,num);
+  const probDay=(_p&&Array.isArray(_p))?_p[1]:0;
+  const ctxDay=(curDay!=null)?curDay:probDay;
   const unit=document.createElement('div');unit.className='prob-unit';
   if(isWrong(subj,ci,type,num))unit.classList.add('wrong');
   unit.appendChild(makeChip(subj,ci,type,num,null,cls));
@@ -62,9 +71,9 @@ function makeProbUnit(subj,ci,type,num,cls){
   rb.onclick=async e=>{
     e.stopPropagation();
     if(isRetryScheduled(subj,ci,type,num))unscheduleRetry(subj,ci,type,num);
-    else scheduleRetry(subj,ci,type,num,curDay);
+    else scheduleRetry(subj,ci,type,num,ctxDay);
     await saveRetries();await saveAllSubjData();
-    buildMaps();buildDG();renderDP(curDay);updateProgress();
+    buildMaps();buildDG();refreshStudyView();updateProgress();
   };
   act.appendChild(rb);
   // 물음만 다시풀기 — 한 문제에서 특정 물음만 따로 예약한다(같은 문제에 여러 개 가능)
@@ -75,9 +84,9 @@ function makeProbUnit(subj,ci,type,num,cls){
     const parts=(prompt('어느 물음만 다시 풀까요?\n예) (2)  또는  (2), (4)')||'').trim();
     if(!parts)return;
     if(isRetryScheduled(subj,ci,type,num,parts)){ showToast('이미 예약된 물음이에요'); return; }
-    scheduleRetry(subj,ci,type,num,curDay,parts);
+    scheduleRetry(subj,ci,type,num,ctxDay,parts);
     await saveRetries();await saveAllSubjData();
-    buildMaps();buildDG();renderDP(curDay);updateProgress();
+    buildMaps();buildDG();refreshStudyView();updateProgress();
     showToast('🔁 '+num+'번 '+parts+' 다시풀기 예약');
   };
   act.appendChild(pb2);
@@ -94,11 +103,11 @@ function makeProbUnit(subj,ci,type,num,cls){
   };
   act.appendChild(db);
   // 미루기(정규 일차·미완료) / 되돌리기(미뤄둔 문제 버킷)
-  if(curDay===POSTPONE_DAY){
+  if(probDay===POSTPONE_DAY){
     const ub=document.createElement('button');ub.type='button';ub.className='pu-btn pu-unpostpone';ub.textContent='되돌리기';
     ub.onclick=e=>{e.stopPropagation();unpostponeProblem(subj,ci,type,num);};
     act.appendChild(ub);
-  } else if(curDay>=1){
+  } else if(ctxDay>=1){
     const pb=document.createElement('button');pb.type='button';pb.className='pu-btn pu-postpone';pb.textContent='미루기';
     pb.onclick=e=>{e.stopPropagation();postponeProblem(subj,ci,type,num);};
     act.appendChild(pb);
@@ -112,7 +121,7 @@ async function postponeProblem(subj,ci,type,num){
   const p=findProb(subj,ci,type,num); if(!p||!Array.isArray(p)||p[1]===POSTPONE_DAY)return;
   p[3]=p[1]; p[1]=POSTPONE_DAY;
   await saveAllSubjData();
-  buildMaps();buildDG();renderDP(curDay);updateProgress();
+  buildMaps();buildDG();refreshStudyView();updateProgress();
   showToast('⏸ 미뤄둔 문제로 보냈어요');
 }
 // 되돌리기 — 미뤄둔 문제를 원래 일차로 복귀.
@@ -123,7 +132,7 @@ async function unpostponeProblem(subj,ci,type,num){
   buildMaps();buildDG();
   if(!(getDM()[POSTPONE_DAY]||[]).length && curDay===POSTPONE_DAY){
     curDay=null; const dp=document.getElementById('dpanel');dp.classList.remove('on');dp.innerHTML='';
-  } else renderDP(curDay);
+  } else refreshStudyView();
   updateProgress();
   showToast('↩ 되돌렸어요');
 }
@@ -648,7 +657,20 @@ function addChapRow(con,ch,ci,subj){
     const tp=colKeyToType(subj,col.key);
     const tl=document.createElement('div');tl.className='ps-t';tl.textContent=col.label||col.key;pp.appendChild(tl);
     const pc=document.createElement('div');pc.className='pchips';
-    probs.forEach(p=>{const c=makeChip(subj,ci,tp,p[0],p[1],col.cls);c.addEventListener('click',()=>setTimeout(()=>updateProgress(),0));pc.appendChild(c);});
+    // 일차별 뷰와 똑같이 오답·다시풀기·물음＋·날짜·미루기를 쓸 수 있게 같은 묶음을 쓴다
+    probs.forEach(p=>{
+      const u=makeProbUnit(subj,ci,tp,p[0],col.cls);
+      const chip=u.querySelector('.chip');
+      if(chip){
+        // 장별 뷰에서는 칩에 일차를 같이 보여준다(어느 일차 문제인지 알아야 하니까)
+        if(p[1]>=1&&p[1]!==POSTPONE_DAY&&!chip.querySelector('.chip-day')){
+          const sup=document.createElement('sup');sup.className='chip-day';sup.textContent=p[1]+'일';
+          chip.insertBefore(sup,chip.querySelector('.cst'));
+        }
+        chip.addEventListener('click',()=>setTimeout(()=>updateProgress(),0));
+      }
+      pc.appendChild(u);
+    });
     pp.appendChild(pc);
   });
   con.appendChild(row);con.appendChild(pp);

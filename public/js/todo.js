@@ -10,6 +10,7 @@
 // 완료한 건 아래로 내린다.
 let TODOS=[];
 let _todoEditId=null;            // 수정 중인 항목
+let _todoEditEsc=false;          // 취소로 빠져나가는 중이면 blur 저장을 건너뛴다
 // 완료 묶음 접기 — 쌓이면 목록이 길어져 기본은 접어 둔다. 상태는 이 기기에만 남긴다.
 const TODO_DONE_KEY='todoDoneOpen';
 function todoDoneOpen(){ try{ return localStorage.getItem(TODO_DONE_KEY)==='1'; }catch(_){ return false; } }
@@ -174,12 +175,13 @@ function todoAddFromInput(){
 function todoInputKey(e){
   if(e.key==='Enter'){ e.preventDefault(); todoAddFromInput(); }
 }
-function startEditTodo(id){ _todoEditId=id; renderTodos(); }
-function cancelEditTodo(){ _todoEditId=null; renderTodos(); }
+function startEditTodo(id){ _todoEditId=id; _todoEditEsc=false; renderTodos(); }
+function cancelEditTodo(){ _todoEditId=null; renderTodos(); setTimeout(()=>{_todoEditEsc=false;},0); }
 function commitEditTodo(id){
   const inp=document.getElementById('todo-edit-input');
   if(inp)updateTodo(id,inp.value);
   _todoEditId=null;renderTodos();
+  if(curNav==='cal')renderCalendar();
 }
 
 // ── 드래그로 순서(우선순위) 바꾸기 ──────────
@@ -245,6 +247,73 @@ function endTodoDrag(e){
   showToast('순서를 바꿨어요');
 }
 
+// ── 더보기 메뉴 (⋯) ────────────────────────
+// 줄마다 버튼을 늘어놓으면 좁은 화면에서 글자 자리를 다 먹는다.
+// 수정·예정일·반복·삭제를 ⋯ 하나에 모아 두고 눌렀을 때만 띄운다.
+let _todoMenuEl=null;
+function closeTodoMenu(){
+  if(_todoMenuEl){ _todoMenuEl.remove(); _todoMenuEl=null; }
+  document.removeEventListener('pointerdown',_todoMenuOutside,true);
+  document.removeEventListener('keydown',_todoMenuEsc,true);
+  window.removeEventListener('scroll',closeTodoMenu,true);
+  window.removeEventListener('resize',closeTodoMenu);
+}
+function _todoMenuOutside(e){ if(_todoMenuEl&&!_todoMenuEl.contains(e.target))closeTodoMenu(); }
+function _todoMenuEsc(e){ if(e.key==='Escape')closeTodoMenu(); }
+function openTodoMenu(anchorEl,id){
+  closeTodoMenu();
+  const t=TODOS.find(x=>x.id===id); if(!t)return;
+  const sep=isSep(t);
+  const menu=document.createElement('div');menu.className='todo-menu';menu.setAttribute('role','menu');
+  const add=(label,fn,cls)=>{
+    const b=document.createElement('button');b.type='button';b.className='tm-item'+(cls?' '+cls:'');
+    b.innerHTML=label;
+    b.onclick=()=>{ closeTodoMenu(); fn(); };
+    menu.appendChild(b);
+    return b;
+  };
+  const after=()=>{ renderTodos(); if(curNav==='cal')renderCalendar(); };
+
+  add(sep?'<span class="tm-ic">✏️</span>이름 바꾸기':'<span class="tm-ic">✏️</span>수정',()=>startEditTodo(id));
+  if(!sep){
+    if(!t.done){
+      add(t.due?'<span class="tm-ic">📅</span>예정일 바꾸기':'<span class="tm-ic">📅</span>예정일 정하기',()=>pickTodoDue(id));
+      if(t.due)add('<span class="tm-ic">🚫</span>예정일 지우기',()=>{ setTodoDue(id,''); after(); });
+      add(t.rep?'<span class="tm-ic">🔁</span>반복 끄기':'<span class="tm-ic">🔁</span>반복으로 바꾸기',
+          ()=>{ toggleTodoRepeat(id); after(); });
+    }
+    add(t.done?'<span class="tm-ic">↩️</span>완료 해제':'<span class="tm-ic">✓</span>완료로 표시',
+        ()=>{ toggleTodo(id); after(); });
+  }
+  const sepLine=document.createElement('div');sepLine.className='tm-sep';menu.appendChild(sepLine);
+  add('<span class="tm-ic">🗑</span>삭제',()=>{ if(removeTodo(id))after(); },'danger');
+
+  document.body.appendChild(menu);
+  const r=anchorEl.getBoundingClientRect();
+  const w=menu.offsetWidth||180, h=menu.offsetHeight||100;
+  let left=Math.min(Math.max(8,r.right-w), window.innerWidth-w-8);
+  let top=r.bottom+6;
+  if(top+h>window.innerHeight-8)top=Math.max(8,r.top-h-6);
+  menu.style.left=left+'px';menu.style.top=top+'px';
+  _todoMenuEl=menu;
+  setTimeout(()=>{
+    document.addEventListener('pointerdown',_todoMenuOutside,true);
+    document.addEventListener('keydown',_todoMenuEsc,true);
+    window.addEventListener('scroll',closeTodoMenu,true);
+    window.addEventListener('resize',closeTodoMenu);
+  },0);
+}
+/** 예정일 고르기 — 숨은 날짜 입력을 띄운다 */
+function pickTodoDue(id){
+  const t=TODOS.find(x=>x.id===id); if(!t)return;
+  const inp=document.createElement('input');inp.type='date';inp.className='todo-date-input';
+  inp.value=t.due||todayStr();
+  document.body.appendChild(inp);
+  inp.onchange=()=>{ setTodoDue(id,inp.value); inp.remove(); renderTodos(); if(curNav==='cal')renderCalendar(); };
+  inp.onblur=()=>setTimeout(()=>{ if(inp.isConnected)inp.remove(); },400);
+  setTimeout(()=>{ try{ inp.showPicker(); }catch(_){ inp.style.cssText='position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:600;opacity:1;pointer-events:auto;width:auto;height:auto;'; inp.focus(); inp.click(); } },0);
+}
+
 /** 구분선 한 줄 — 끌어서 옮기고, 눌러서 이름을 달고, ✕로 지운다 */
 function makeSepRow(t){
   const row=document.createElement('div');
@@ -273,10 +342,10 @@ function makeSepRow(t){
     line.onclick=()=>startEditTodo(t.id);
     row.appendChild(line);
   }
-  const xb=document.createElement('button');xb.type='button';xb.className='todo-del';
-  xb.textContent='✕';xb.title='구분선 지우기';
-  xb.onclick=()=>{ if(removeTodo(t.id))renderTodos(); };
-  row.appendChild(xb);
+  const mb=document.createElement('button');mb.type='button';mb.className='todo-more';
+  mb.textContent='⋯';mb.title='더보기';
+  mb.onclick=e=>{ e.stopPropagation(); openTodoMenu(mb,t.id); };
+  row.appendChild(mb);
   return row;
 }
 
@@ -351,13 +420,16 @@ function renderTodos(){
       inp.value=t.text;inp.maxLength=TODO_MAX;
       inp.onkeydown=e=>{
         if(e.key==='Enter'){ e.preventDefault(); commitEditTodo(t.id); }
-        else if(e.key==='Escape'){ e.preventDefault(); cancelEditTodo(); }
+        else if(e.key==='Escape'){ e.preventDefault(); _todoEditEsc=true; cancelEditTodo(); }
       };
+      // 다른 곳을 누르면 저장으로 친다(취소는 Esc). 저장/취소 단추를 누르는 중엔 건너뛴다.
+      inp.onblur=()=>setTimeout(()=>{ if(_todoEditId===t.id&&!_todoEditEsc)commitEditTodo(t.id); },120);
       row.appendChild(inp);
       const ok=document.createElement('button');ok.type='button';ok.className='pu-btn todo-act';
-      ok.textContent='저장';ok.onclick=()=>commitEditTodo(t.id);
+      ok.textContent='저장';ok.onmousedown=e=>e.preventDefault();ok.onclick=()=>commitEditTodo(t.id);
       const no=document.createElement('button');no.type='button';no.className='pu-btn todo-act';
-      no.textContent='취소';no.onclick=cancelEditTodo;
+      no.textContent='취소';no.onmousedown=e=>e.preventDefault();
+      no.onclick=()=>{ _todoEditEsc=true; cancelEditTodo(); };
       row.appendChild(ok);row.appendChild(no);
       setTimeout(()=>{ const el=document.getElementById('todo-edit-input'); if(el){el.focus();el.select();} },0);
     } else {
@@ -365,38 +437,24 @@ function renderTodos(){
       txt.title='눌러서 수정';
       txt.onclick=()=>startEditTodo(t.id);
       row.appendChild(txt);
-      // 예정일 — 넣으면 학습 캘린더에도 뜬다
-      const due=document.createElement('button');due.type='button';
-      due.className='todo-due'+(t.due?' on':'')+(t.due&&!t.done&&t.due<todayStr()?' over':'');
-      due.textContent=t.due?todoDueLabel(t.due):'📅';
-      due.title=t.due?'예정일 '+t.due+' — 눌러서 바꾸기 (길게 눌러 지우기)':'예정일 정하기';
-      const dateInp=document.createElement('input');dateInp.type='date';dateInp.className='todo-date-input';
-      if(t.due)dateInp.value=t.due;
-      dateInp.onchange=()=>{ setTodoDue(t.id,dateInp.value); renderTodos(); if(curNav==='cal')renderCalendar(); };
-      due.onclick=()=>{ try{ dateInp.showPicker(); }catch(_){ dateInp.focus(); dateInp.click(); } };
-      due.oncontextmenu=e=>{ e.preventDefault(); if(t.due){ setTodoDue(t.id,''); renderTodos(); if(curNav==='cal')renderCalendar(); } };
-      row.appendChild(due);row.appendChild(dateInp);
+      // 예정일은 '보여주기'만 — 정하고 지우는 건 ⋯ 메뉴에서 한다
+      if(t.due){
+        const due=document.createElement('span');
+        due.className='todo-due on'+(!t.done&&t.due<todayStr()?' over':'');
+        due.textContent=todoDueLabel(t.due);
+        due.title='예정일 '+t.due;
+        row.appendChild(due);
+      }
       if(t.done&&t.doneAt){
         const d=document.createElement('span');d.className='todo-date';d.textContent=fmtSolvedDate(t.doneAt);
         row.appendChild(d);
       }
-      // 반복(루틴) — 완료해도 같은 할 일이 다시 생긴다. 지울 때까지 계속.
-      if(!t.done){
-        const rb=document.createElement('button');rb.type='button';
-        rb.className='todo-rep'+(t.rep?' on':' todo-act');
-        rb.textContent='🔁';
-        rb.title=t.rep?'반복 중 — 완료하면 같은 할 일이 다시 생겨요 (눌러서 끄기)'
-                      :'반복으로 바꾸기 — 완료해도 같은 할 일이 다시 생겨요';
-        rb.onclick=()=>{ toggleTodoRepeat(t.id); renderTodos(); };
-        row.appendChild(rb);
-      }
-      const eb=document.createElement('button');eb.type='button';eb.className='pu-btn todo-act';
-      eb.textContent='수정';eb.onclick=()=>startEditTodo(t.id);
-      row.appendChild(eb);
-      const xb=document.createElement('button');xb.type='button';xb.className='todo-del';
-      xb.textContent='✕';xb.title='삭제';
-      xb.onclick=()=>{ if(removeTodo(t.id))renderTodos(); };
-      row.appendChild(xb);
+      // 더보기 — 수정·예정일·반복·삭제를 한 곳에 모은다
+      const mb=document.createElement('button');mb.type='button';mb.className='todo-more';
+      mb.textContent='⋯';mb.title='더보기';
+      mb.setAttribute('aria-haspopup','menu');
+      mb.onclick=e=>{ e.stopPropagation(); openTodoMenu(mb,t.id); };
+      row.appendChild(mb);
     }
     (t.done&&doneBox?doneBox:body).appendChild(row);
   });

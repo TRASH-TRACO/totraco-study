@@ -716,6 +716,21 @@ label.fbtn{cursor:pointer;}
   .cal-ch-nm{min-width:0;}
 }
 
+/* 더보기 버튼 + 팝업 메뉴 */
+.todo-more{border:none;background:transparent;color:var(--text3);cursor:pointer;font-size:16px;line-height:1;
+  padding:2px 6px;border-radius:var(--r2);touch-action:manipulation;font-family:inherit;flex:none;}
+.todo-more:hover{background:var(--bg3);color:var(--text2);}
+.todo-menu{position:fixed;z-index:500;min-width:172px;background:var(--bg);border:1px solid var(--border2);
+  border-radius:var(--r);box-shadow:0 10px 30px rgba(0,0,0,.16);padding:5px;}
+.tm-item{display:flex;align-items:center;gap:9px;width:100%;border:none;background:transparent;
+  color:var(--text);font-family:inherit;font-size:13px;text-align:left;padding:8px 10px;border-radius:var(--r2);
+  cursor:pointer;touch-action:manipulation;white-space:nowrap;}
+.tm-item:hover{background:var(--bg2);}
+.tm-item.danger{color:var(--red);}
+.tm-item.danger:hover{background:var(--fin-bg);}
+.tm-ic{width:16px;text-align:center;font-size:12px;flex:none;}
+.tm-sep{height:1px;background:var(--border);margin:4px 2px;}
+
 /* 반복(루틴) */
 .todo-rep{border:none;background:transparent;cursor:pointer;font-size:12px;line-height:1;
   padding:3px 4px;border-radius:var(--r2);filter:grayscale(1);opacity:.45;
@@ -759,9 +774,8 @@ body.todo-dragging,body.todo-dragging *{user-select:none !important;-webkit-user
   -webkit-touch-callout:none;}
 .todo-item.dragging{opacity:.75;box-shadow:0 6px 18px rgba(0,0,0,.14);border-color:var(--accent);
   background:var(--bg);transform:scale(1.01);}
-.todo-due{border:1px dashed var(--border2);background:transparent;color:var(--text3);cursor:pointer;
-  border-radius:999px;padding:2px 8px;font-size:10px;font-family:var(--font-mono);white-space:nowrap;line-height:1.5;}
-.todo-due:hover{border-color:var(--accent);color:var(--accent);}
+.todo-due{border:1px dashed var(--border2);background:transparent;color:var(--text3);
+  border-radius:999px;padding:2px 8px;font-size:10px;font-family:var(--font-mono);white-space:nowrap;line-height:1.5;flex:none;}
 .todo-due.on{border-style:solid;border-color:var(--accent);color:var(--accent);background:var(--accent-bg);}
 .todo-due.over{border-color:var(--red);color:var(--red);background:var(--fin-bg);}
 .todo-date-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0;}
