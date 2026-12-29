@@ -770,7 +770,7 @@ async function saveEd(){
     renderStudyTabs();renderProgressCards();renderFooterBtns();updateProgress();
     curDay=null;
     const dp=document.getElementById('dpanel');dp.classList.remove('on');dp.innerHTML='';
-    if(curView==='chap')renderChaps();
+    if(curView==='chap')renderChaps(); else if(curView==='set')renderSets();
     st.className='ed-st ok';st.textContent='✓ 저장 완료 ('+data.length+'개 장)';
     refreshOnboarding();updateEmptyStates();applyEdSection();renderAssignInfo();
     showToast(added.n?`저장됐어요 — 새 문제 ${added.n}개를 ${added.from}일차부터 이어서 배정했어요`

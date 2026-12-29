@@ -1057,7 +1057,7 @@ async function applyReschedule(){
   await savePlanSnapshot();
   buildMaps();
   buildDG();
-  if(curView==='chap')renderChaps();
+  if(curView==='chap')renderChaps(); else if(curView==='set')renderSets();
   updateProgress();
   curDay=null;
   const dp=document.getElementById('dpanel');dp.classList.remove('on');dp.innerHTML='';

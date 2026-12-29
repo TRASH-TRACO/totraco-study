@@ -103,6 +103,7 @@ setTimeout(function(){document.documentElement.classList.remove('booting');},200
       <div class="view-toggle">
         <div class="vtab on" id="btn-day" onclick="goView('day')">일차별</div>
         <div class="vtab" id="btn-chap" onclick="goView('chap')">장별</div>
+        <div class="vtab" id="btn-set" onclick="goView('set')">세트</div>
       </div>
       <button class="rbtn sec" onclick="openRescheduleModal()" style="font-size:11px;padding:5px 12px;">남은 문제 조정하기</button>
     </div>
@@ -121,6 +122,10 @@ setTimeout(function(){document.documentElement.classList.remove('booting');},200
         <span style="margin-left:auto;font-size:11px;color:var(--text3)">클릭: 완료 토글</span>
       </div>
       <div id="chap-con"></div>
+    </div>
+    <!-- 세트 뷰 — 골라 묶은 문제 꾸러미 -->
+    <div id="view-set" style="display:none">
+      <div id="set-con"></div>
     </div>
     </div><!-- /study-body -->
   </div>
@@ -484,6 +489,7 @@ setTimeout(function(){document.documentElement.classList.remove('booting');},200
 <script src="/js/account.js"></script>
 <script src="/js/calendar.js"></script>
 <script src="/js/wrongnote.js"></script>
+<script src="/js/sets.js"></script>
 <script src="/js/todo.js"></script>
 <script src="/js/boot.js"></script>
 <script type="module" src="/src/sync.js"></script>

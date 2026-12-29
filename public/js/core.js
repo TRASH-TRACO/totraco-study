@@ -438,7 +438,7 @@ function rebuildUI(){
   renderFooterBtns();
   buildDG();
   updateProgress();
-  if(curView==='chap')renderChaps();
+  if(curView==='chap')renderChaps(); else if(curView==='set')renderSets();
 }
 
 // 학습 탭의 과목 탭 동적 생성
@@ -507,6 +507,7 @@ let fdm={},cdm={},taxdm={},gibdm={},jingdm={},beoldm={},fmax=0,cmax=0,taxmax=0,g
 const POSTPONE_DAY = 9000;
 function buildMaps(){
   MAPS={};MAXS={};adm={};
+  if(typeof invalidatePidIndex==='function')invalidatePidIndex();   // 문제 위치가 바뀌었으니 pid 색인도 다시
   // 각 과목별로 dayMap 생성
   SUBJECTS.forEach(s=>{
     const dayMap={};let max=0;

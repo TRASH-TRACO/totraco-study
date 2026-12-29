@@ -49,6 +49,7 @@ function refreshChip(el,subj,ci,type,num){
 /** 문제를 건드린 뒤 지금 보고 있는 화면(일차별/장별)을 다시 그린다 */
 function refreshStudyView(){
   if(curView==='chap')renderChaps();
+  else if(curView==='set')renderSets();
   else renderDP(curDay);
 }
 function makeProbUnit(subj,ci,type,num,cls){
@@ -211,16 +212,17 @@ function goSubj(s){
   });
   curDay=null;const dp=document.getElementById('dpanel');dp.classList.remove('on');dp.innerHTML='';
   renderProgressCards();updateProgress();
-  buildDG();if(curView==='chap')renderChaps();
+  buildDG();if(curView==='chap')renderChaps(); else if(curView==='set')renderSets();
   saveView();
 }
 function goView(v){
   curView=v;
-  document.getElementById('view-day').style.display=v==='day'?'block':'none';
-  document.getElementById('view-chap').style.display=v==='chap'?'block':'none';
-  document.getElementById('btn-day').classList.toggle('on',v==='day');
-  document.getElementById('btn-chap').classList.toggle('on',v==='chap');
+  ['day','chap','set'].forEach(k=>{
+    const pane=document.getElementById('view-'+k); if(pane)pane.style.display=(v===k)?'block':'none';
+    const tab=document.getElementById('btn-'+k); if(tab)tab.classList.toggle('on',v===k);
+  });
   if(v==='chap')renderChaps();
+  else if(v==='set')renderSets();
   saveView();
 }
 

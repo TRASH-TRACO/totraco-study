@@ -19,7 +19,7 @@ function loadSavedView(){
   const ids=SUBJECTS.map(s=>s.id);
   if(v.nav==='study'||v.nav==='cal'||v.nav==='wrong'||v.nav==='todo') curNav=v.nav;   // setup은 모달이라 탭 복원 대상 아님
   if(v.subj==='all'||ids.includes(v.subj)) curSubj=v.subj;
-  if(v.view==='day'||v.view==='chap') curView=v.view;
+  if(v.view==='day'||v.view==='chap'||v.view==='set') curView=v.view;
   _pendingDay=(typeof v.day==='number')?v.day:null;   // 실제 적용·검증은 restoreView에서
   if(typeof v.calY==='number') calYear=v.calY;
   if(typeof v.calM==='number'&&v.calM>=0&&v.calM<=11) calMonth=v.calM;
@@ -51,6 +51,7 @@ async function init(){
   await loadRetries();
   await loadRetryDone();
   await loadDoing();
+  await loadSets();
   await loadWeights();
   await loadTodos();
   // ── 불완전 로드 감지 ──────────────────────
